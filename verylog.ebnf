@@ -1,0 +1,64 @@
+
+
+binary = { ("0" | "1") } ;
+decimal = ? any non-negative decimal integer ? ;
+literal = decimal "'b" binary 
+        | decimal "'d" decimal
+        | decimal ;
+id = ? any identifier ? - ("wire" | "reg" ) ;
+
+
+
+WireRange = decimal | decimal ":" decimal ;
+Type = "Wire" "[" WireRange "]" | "Wire" | "Clk" ; 
+RegType = "Reg" "[" WireRange "]" | "Reg";
+
+
+
+Expr = Expr ExprOp Term | "~"Term | Term | Cmp "?" Expr ;
+ExprOp = "+" | "-" | "&" | "|" | "^";
+
+Term = literal | id | "(" Expr ")" | FnCall ; 
+FnCall = id "(" {id ","} [id] ")" [ "on" id ] ;
+
+Cmp = Expr CmpOp Expr | Cmp LogicalOp Cmp | "!" Cmp | "true" | "false";
+CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
+LogicalOp = "&&" | "||" ;
+
+
+Statement = "let" id ":" Type "=" Expr
+            | id "=" Expr
+            | id ":=" Expr
+            | "if" Cmp "{" {Statement ";"} "}"  
+              [ "else" "{" {Statement ";"} "}" ] 
+            | "return" Expr 
+            ;
+
+
+
+ParamArg = id ":" Type ;
+Function = "function" id "(" {ParamArg ","} [ParamArg] ")"
+            "{" {Statement ";"} "}" ;
+
+StateFunction = "function" id "(" {ParamArg ","} [ParamArg] ")"
+    "with" "(" {id ":" RegType ","} [id ":" RegType]")"
+    "on" id
+    "{" { Statement ";" } "}" ;
+
+
+
+
+
+(* Spec language *)
+StateExpr = Cmp "?" StateExpr ":" StateExpr
+          | StateExpr "|" StateExpr
+          | "Any"
+          | id 
+          ;
+StateDesc = id ":" Expr "=>" StateExpr ;
+StateInitializer = { id ":" literal "," } [id ":" literal] ;
+FADescription = "describe" FnCall "with" "(" StateInitializer ")" "{" {StateDesc ";"} "}" ;
+
+Program = { Function
+            | StateFunction
+            | FADescription };
