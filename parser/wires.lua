@@ -45,7 +45,7 @@ local clean = s -> s:match('%s*(.*)%s*')
 local modules = {}
 
 ---- language grammar rules ----
-local mk = |...| -> table.concat({...}, '%s*')
+local mk = |...| -> '^%s*'..table.concat({...}, '%s*')
 local GR = {
   ident     = '([_%a][_%w]*)',
   args      = '(%b())',
