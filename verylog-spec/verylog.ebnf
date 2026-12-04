@@ -21,10 +21,11 @@ ExprOp = "+" | "-" | "&" | "|" | "^";
 Term = literal | id | "(" Expr ")" | FnCall ; 
 FnCall = id "(" {id ","} [id] ")" [ "on" id ] ;
 
-Cmp = Expr CmpOp Expr | Cmp LogicalOp Cmp | "!" Cmp | "true" | "false";
+Cmp = Expr CmpOp Expr | CmpTerm LogicalOp Cmp | "!" CmpTerm | CmpTerm;
 CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
 LogicalOp = "&&" | "||" ;
 
+CmpTerm = "true" | "false" | "("Cmp")" ;
 
 Statement = "let" id ":" Type "=" Expr
             | id "=" Expr
