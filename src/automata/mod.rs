@@ -1,11 +1,10 @@
-use std::{collections::binary_heap::Iter, process::Output};
 
 use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
 
 #[derive(Clone, Copy)]
-struct StateID(u32);
+pub struct StateID(u32);
 
 
 // Wrapper surounding an automata allowing arbitrary states, transition conditions, and output
