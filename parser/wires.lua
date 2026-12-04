@@ -116,26 +116,34 @@ local state_desc_parser = desc -> {
 
 local declaration_parser = {
   [GR.ident] = keyword -> ({
-    declare = { [mk(GR.ident, GR.args, '->', GR.tosemi)] = |name, params, ret| -> do
+    declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] = |name, params, ret, state| -> do
       print('[declared]', name, params, ret)
 
-      local args, rettp = {}, {}
+      local args, rettp, state = {}, {}, {}
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      modules[name] = { args=args, rettp=rettp }
+      modules[name] = { args=args, rettp=rettp, state=state }
       return true
     end },
-    implement = { [mk(GR.ident, 'with', GR.args, GR.body)] = |name, state, body| -> do
+    implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
       assert(modules[name], fmt('module `%s` must be declared before being implemented', name))
       print('[implementation]', name)
 
-      modules[name].impl = { assignments = {}, state = {} }
+      modules[name].impl = { assignments = {} }
       chunk(implementation_parser(modules[name].impl), body:sub(2,-2))
 
       return true
     end },
-    describe = { [mk(GR.ident, GR.body)] = |name, body| -> do
+    describe = { [mk(GR.ident, 'with', GR.args, GR.body)] = |name, init_state, body| -> do
+      assert(modules[name], fmt('module `%s` must be declared before being defined', name))
+      print('[description]', name)
+
+      modules[name].desc = { transitions = {} }
+      chunk(state_desc_parser(modules[name].desc), body:sub(2,-2))
+
+      return true
+    end, [mk(GR.ident, GR.body)] = |name, body| -> do
       assert(modules[name], fmt('module `%s` must be declared before being defined', name))
       print('[description]', name)
 
@@ -155,7 +163,7 @@ for nm, mod in pairs(modules) do
   for arg, tp in pairs(mod.args) do
   end
 
-  for iarg, tp in pairs(mod.impl.state) do
+  for iarg, tp in pairs(mod.state) do
 
   end
 

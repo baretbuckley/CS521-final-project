@@ -1,15 +1,15 @@
-declare two_step_delay (in: wire, i3n: reg[2]) -> wire;
+declare two_step_delay (in: wire) -> wire with (delay1: reg[1], delay2: reg[1]);
 
 // woah its a comment
 
-implement two_step_delay with (delay1: reg[1], delay2: reg[1])
+implement two_step_delay
 {
   delay1 := in;
   delay2 := delay1;
   return delay2;
 }
 
-describe two_step_delay
+describe two_step_delay with (count: 4'b0, reached: 0)
 {
   s00 : 0 => in ? s01 : s00;
   s01 : 0 => in ? s11 : s10;

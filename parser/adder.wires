@@ -1,6 +1,6 @@
-declare add4 (a: wire[4], b: wire[4]) -> wire[4];
+declare add4 (a: wire[4], b: wire[4]) -> wire[4] with (c: reg[4]);
 
-implement add4 with (c: reg[4])
+implement add4
 {
   c[1]
   c[2]
