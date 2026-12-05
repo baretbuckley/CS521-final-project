@@ -3,14 +3,21 @@
 version = 4
 
 [[package]]
-name = "final_project"
-version = "0.1.0"
-dependencies = [
- "smallvec",
-]
+name = "low-luajit"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02fc7e8bcec48e089206f38c261a7b9516ffbe59f7fb2c3d474af6f51505b092"
 
 [[package]]
 name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "verylog"
+version = "0.1.0"
+dependencies = [
+ "low-luajit",
+ "smallvec",
+]

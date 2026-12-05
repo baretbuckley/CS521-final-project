@@ -1,0 +1,6 @@
+Verylog
+--------------------
+
+To build and run with an example:
+
+cargo build && luajit wires.lua examples/delay.wires

@@ -1,5 +1,9 @@
 #!/bin/luajit
 
+package.cpath = "target/debug/lib?.so;" .. package.cpath
+
+local verylog = require('verylog')
+
 local ffi = require 'ffi'
 local src = io.open(arg[1], 'r'):read('*all'):gsub('//.-\n', '')
 local err = s -> io.stderr:write(s)
@@ -198,12 +202,14 @@ chunk(declaration_parser, src)
 for nm, mod in pairs(modules) do
   print('=== module', nm)
 
---  for arg, tp in pairs(mod.args) do
---  end
---
+  for arg, tp in pairs(mod.args) do
+    verylog.register_arg(123)
+  end
+
 --  for iarg, tp in pairs(mod.state) do
 --  end
---
---  for to, from in pairs(mod.impl.assignments) do
---  end
+
+  for to, from in pairs(mod.impl.assignments) do
+    verylog.register_assign(123)
+  end
 end
