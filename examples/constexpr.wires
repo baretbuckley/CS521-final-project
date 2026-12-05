@@ -1,5 +1,5 @@
 declare test (in: wire) -> wire with (r: reg[4]);
 
-describe test with (r: 4'b1 + 2)
+describe test with (r: 4'b1 + 2 + 4)
 {
 }

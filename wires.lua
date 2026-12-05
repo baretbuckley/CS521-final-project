@@ -12,7 +12,7 @@ local fmt, gsub, char = string.format, string.gsub, string.char
 
 ---- Parser ----
 local function parse_err(ctx, s, i)
-  local _, ln = gsub(s:sub(1,i), '\n', '')
+  local _, ln = gsub(s:sub(1, i), '\n', '')
   local esc = c -> char(27)..'['..c..'m'
   err('Syntax error. failed to match any parse rule\n')
   err(ln..' |\t'..esc('1;31')..s:sub(i+1, s:find('\n', i))..esc('0')..'\n')
@@ -22,16 +22,13 @@ end
 local function parse(ctx, s, i)
   if ctx==true then return true, i end
   if ctx==nil then parse_err(ctx, s, i) end
-  local ord = {}
+  local cur = {e=i}
   for p, tfn in pairs(ctx) do
     local b, e = s:find(p, i)
-    if b then table.insert(ord, {b, p, e}) end
+    if b and e > cur.e then cur = {b=b, p=p, e=e} end
   end
-  if #ord == 0 then return end
-  table.sort(ord, |l, r| -> l[1] < r[1])
-  local p = ord[1][2]
-  local tfn = ctx[ord[1][2]]
-  return parse(tfn(s:match(p, i)), s, ord[1][3]+1)
+  if cur.e == i then return end
+  return parse(ctx[cur.p](s:match(cur.p, i)), s, cur.e+1)
 end
 
 local function chunk(parser, src)
@@ -96,11 +93,15 @@ local function constexpr_parser(expr)
     local lexp, rexp = {}, {}
     chunk(constexpr_parser(lexp), l)
     chunk(constexpr_parser(rexp), r)
-    assert(lexp.v and rexp.v, 'Invalid binary expression')
 
-    print(lexp.v, rexp.v)
-    print(eval(lexp.v, rexp.v))
+    assert(lexp.v and rexp.v, 'Invalid binary expression')
+    if lexp.w and rexp.w then
+      assert(lexp.w == rexp.w, 'Bus width mismatch')
+    end
+
     expr.v = eval(lexp.v, rexp.v)
+    print(lexp.v, rexp.v, expr.v)
+    expr.w = lexp.w
 
     return true
   end
@@ -133,13 +134,34 @@ local initialization_parser = init -> {
   end,
 }
 
+-- Statement
 local implementation_parser = impl -> {
-  [mk(GR.ident, ':=', GR.ident, ';')] = |lhs, rhs| -> do
-    impl.assignments[lhs] = rhs
-    print('\tassigning', lhs, 'to', rhs)
+  -- "let" id ":" Type "=" Expr
+  [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
+    print('\tassigning', lhs, 'to', rhs, 'combinatorially')
     return true
   end,
-  [mk('return', GR.ident, ';')] = ret -> do
+  -- id "=" Expr (combinatorial assignment)
+  [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
+    print('\tassigning', id, 'to', exp, 'combinatorially')
+    return true
+  end,
+  -- id ":=" Expr (sequential assignment)
+  [mk(GR.ident, ':=', GR.ident, ';')] = |id, exp| -> do
+    impl.seq_assignments[id] = exp
+    print('\tassigning', id, 'to', exp, 'sequentially')
+    return true
+  end,
+  -- "if" Cmp "{" {Statement ";"} "}"
+  [mk('if', GR.glob, GR.body)] = |cmp, body| -> do
+    return true
+  end,
+  -- "if" Cmp "{" {Statement ";"} "}" "else" "{" {Statement ";"} "}"
+  [mk('if', GR.glob, GR.body, 'else', GR.body)] = |cmp, body_t, body_f| -> do
+    return true
+  end,
+  -- "return" Expr
+  [mk('return', GR.glob, ';')] = ret -> do
     impl.returns = ret
     print('\treturning from implementation with', ret)
     return true
@@ -169,7 +191,7 @@ local declaration_parser = {
       assert(modules[name], fmt('module `%s` must be declared before being implemented', name))
       print('[implementation]', name)
 
-      modules[name].impl = { assignments = {} }
+      modules[name].impl = { seq_assignments = {} }
       chunk(implementation_parser(modules[name].impl), body:sub(2,-2))
 
       return true
@@ -212,7 +234,7 @@ for nm, mod in pairs(modules) do
   end
 
   if mod.impl then
-    for to, from in pairs(mod.impl.assignments) do
+    for to, from in pairs(mod.impl.seq_assignments) do
       verylog.register_assign(checker, 123)
     end
   end
