@@ -6,7 +6,7 @@
 
 
 struct Ident {
-
+    name: String
 }
 struct Literal {
 
