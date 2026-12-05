@@ -2,8 +2,9 @@
 use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
+mod ndfa;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct StateID(u32);
 
 
