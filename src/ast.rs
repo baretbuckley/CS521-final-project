@@ -6,7 +6,7 @@
 
 
 pub(crate) struct Ident {
-
+    name: String
 }
 struct Literal {
 
