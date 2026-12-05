@@ -202,14 +202,20 @@ chunk(declaration_parser, src)
 for nm, mod in pairs(modules) do
   print('=== module', nm)
 
+  local checker = verylog.create_module()
+
   for arg, tp in pairs(mod.args) do
-    verylog.register_arg(123)
+    verylog.register_arg(checker, 123)
   end
 
---  for iarg, tp in pairs(mod.state) do
---  end
-
-  for to, from in pairs(mod.impl.assignments) do
-    verylog.register_assign(123)
+  for iarg, tp in pairs(mod.state) do
   end
+
+  if mod.impl then
+    for to, from in pairs(mod.impl.assignments) do
+      verylog.register_assign(checker, 123)
+    end
+  end
+
+  verylog.verify_module(checker)
 end
