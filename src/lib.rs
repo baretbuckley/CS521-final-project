@@ -33,5 +33,5 @@ extern "C-unwind" fn verify_module(lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
 	println!("Hello from Rust!");
 
-	lua.return_module(reg![create_module, register_arg, register_assign, verify_module])
+    lua.return_module(reg![create_module, register_arg, register_assign, verify_module])
 }

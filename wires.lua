@@ -88,37 +88,51 @@ local bool_binops = {
   { mk(GR.glob, '>',  GR.glob) },
 }
 
-local function constexpr_parser(expr)
-  local carry = eval -> |l, r| -> do
+local function expr_parser(expr, scope)
+  local carry = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
-    chunk(constexpr_parser(lexp), l)
-    chunk(constexpr_parser(rexp), r)
+    chunk(expr_parser(lexp), l)
+    chunk(expr_parser(rexp), r)
 
-    assert(lexp.v and rexp.v, 'Invalid binary expression')
-    if lexp.w and rexp.w then
-      assert(lexp.w == rexp.w, 'Bus width mismatch')
+    if lexp.const and rexp.const then
+      assert(lexp.v and rexp.v, 'Invalid binary expression')
+      if lexp.w and rexp.w then
+        assert(lexp.w == rexp.w, 'Bus width mismatch')
+      end
+
+      expr.v = eval(lexp.v, rexp.v)
+      print(lexp.v, rexp.v, expr.v)
+      expr.w = lexp.w
+      expr.const = true
+    else
+      expr.binop = op
+      expr.lhs = lexp
+      expr.rhs = rexp
     end
-
-    expr.v = eval(lexp.v, rexp.v)
-    print(lexp.v, rexp.v, expr.v)
-    expr.w = lexp.w
 
     return true
   end
 
   return {
-    [mk(GR.glob, '%+', GR.blob)] = carry(|l, r| -> l + r),
-    [mk(GR.glob, '%-', GR.blob)] = carry(|l, r| -> l - r),
-    [mk(GR.glob, '&',  GR.blob)] = carry(|l, r| -> l & r),
-    [mk(GR.glob, '%^', GR.blob)] = carry(|l, r| -> l ~ r),
-    [mk(GR.glob, '|',  GR.blob)] = carry(|l, r| -> l | r),
+    [mk(GR.glob, '%+', GR.blob)] = carry(|l, r| -> l + r, 'Add'),
+    [mk(GR.glob, '%-', GR.blob)] = carry(|l, r| -> l - r, 'Sub'),
+    [mk(GR.glob, '&',  GR.blob)] = carry(|l, r| -> l & r, 'BitAnd'),
+    [mk(GR.glob, '%^', GR.blob)] = carry(|l, r| -> l ~ r, 'BitOr'),
+    [mk(GR.glob, '|',  GR.blob)] = carry(|l, r| -> l | r, 'BitXor'),
     [mk(GR.integer, '\'b', GR.integer)..'%s*$'] = |width, val| -> do
       expr.v = tonumber(val)
       expr.w = tonumber(width)
+      expr.const = true
       return true
     end,
-    [mk(GR.integer)..'%s*$'] = |val| -> do
+    [mk(GR.integer)..'%s*$'] = val -> do
       expr.v = tonumber(val)
+      expr.const = true
+      return true
+    end,
+    [mk(GR.ident)..'%s*$'] = ident -> do
+      assert(scope[ident], 'Unknown identifier: '..ident)
+      expr.ref = scope[ident]
       return true
     end,
   }
@@ -127,7 +141,7 @@ end
 local initialization_parser = init -> {
   [mk(GR.ident, ':', GR.glob)..','] = |name, expr| -> do
     local constexpr = {}
-    chunk(constexpr_parser(constexpr), expr)
+    chunk(expr_parser(constexpr), expr)
 
     init[name] = constexpr
     return true
@@ -168,16 +182,26 @@ local implementation_parser = impl -> {
   end
 }
 
-local state_desc_parser = desc -> {
-  [mk(GR.ident, ':', GR.glob, '=>', GR.glob, ';')] = |id, arg, to| -> do
-    print('\tasserting that', id, 'when invoked with', arg, 'transitions to state', to)
+local state_desc_parser = mod -> {
+  -- id ":" Expr "=>" StateExpr ;
+  [mk(GR.ident, ':', GR.glob, '=>', GR.glob, ';')] = |id, expr, state_expr| -> do
+    if mod.desc[id] then error('duplicate state '..id) end
+    local tfns = {}
+
+    tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
+    chunk(expr_parser(tfns.expr), expr)
+    chunk(expr_parser(tfns.state_expr), state_expr)
+    print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', stateexpr)
+
+    mod.desc[id] = tfns
     return true
   end
 }
 
 local declaration_parser = {
   [GR.ident] = keyword -> ({
-    declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] = |name, params, ret, state| -> do
+    declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] =
+    |name, params, ret, state| -> do
       print('[declared]', name, params, ret)
 
       local args, rettp, state = {}, {}, {}
@@ -196,7 +220,8 @@ local declaration_parser = {
 
       return true
     end },
-    describe = { [mk(GR.ident, 'with', GR.args, GR.body)] = |name, init_state, body| -> do -- stateful
+    describe = { [mk(GR.ident, 'with', GR.args, GR.body)] =
+    |name, init_state, body| -> do -- stateful
       assert(modules[name], fmt('module `%s` must be declared before being defined', name))
       print('[description]', name)
 
@@ -204,7 +229,7 @@ local declaration_parser = {
       chunk(initialization_parser(init), init_state:sub(2,-2)..',')
 
       modules[name].desc = { transitions = {}, initial_state = init }
-      chunk(state_desc_parser(modules[name].desc), body:sub(2,-2))
+      chunk(state_desc_parser(modules[name]), body:sub(2,-2))
 
       return true
     end, [mk(GR.ident, GR.body)] = |name, body| -> do -- stateless
@@ -212,7 +237,7 @@ local declaration_parser = {
       print('[description]', name)
 
       modules[name].desc = { transitions = {} }
-      chunk(state_desc_parser(modules[name].desc), body:sub(2,-2))
+      chunk(state_desc_parser(modules[name]), body:sub(2,-2))
 
       return true
     end },
