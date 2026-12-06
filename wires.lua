@@ -80,7 +80,48 @@ local arguments_parser = args -> {
   end,
 }
 
-local function expr_parser(expr, scope)
+function cmp_parser(expr, scope)
+  local carry_com = |eval, op| -> |l, r| -> do
+    local lexp, rexp = {}, {}
+    chunk(expr_parser(lexp), l)
+    chunk(expr_parser(rexp), r)
+
+    if lexp.const and rexp.const then
+      error('[constant cmp reduction] implement me :3')
+    else
+      
+      expr.comp_op = op
+    end
+
+    return true
+  end
+
+  return {
+  -- CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
+    [mk(GR.glob, '<',  GR.blob)] = carry_com(|l, r| -> l <  r, 'LT'),
+    [mk(GR.glob, '<=', GR.blob)] = carry_com(|l, r| -> l <= r, 'LTE'),
+    [mk(GR.glob, '>',  GR.blob)] = carry_com(|l, r| -> l >  r, 'GT'),
+    [mk(GR.glob, '>=', GR.blob)] = carry_com(|l, r| -> l >= r, 'GTE'),
+    [mk(GR.glob, '==', GR.blob)] = carry_com(|l, r| -> l == r, 'EQ'),
+    [mk(GR.glob, '!=', GR.blob)] = carry_com(|l, r| -> l ~= r, 'NEQ'),
+    -- LogicalOp = "&&" | "||" ;
+    [mk(GR.glob, '&&', GR.blob)] = |lhs, rhs| -> do
+      return true
+    end,
+    [mk(GR.glob, '||', GR.blob)] = |lhs, rhs| -> do
+      return true
+    end,
+    -- CmpTerm = "true" | "false" | "("Cmp")" ;
+    [mk('true','$')] = ident -> do
+      return true
+    end,
+    [mk('false','$')] = ident -> do
+      return true
+    end,
+  }
+end
+
+function expr_parser(expr, scope)
   local carry_int = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
     chunk(expr_parser(lexp), l)
@@ -113,28 +154,7 @@ local function expr_parser(expr, scope)
     return true
   end
 
-  local carry_com = |eval, op| -> |l, r| -> do
-    local lexp, rexp = {}, {}
-    chunk(expr_parser(lexp), l)
-    chunk(expr_parser(rexp), r)
-
-    if lexp.const and rexp.const then
-      error('implement me :3')
-    else
-      expr.comp_op = op
-    end
-
-    return true
-  end
-
   return {
-    [mk(GR.glob, '<',  GR.glob)] = carry_com(|l, r| -> l <  r, 'LT'),
-    [mk(GR.glob, '<=', GR.glob)] = carry_com(|l, r| -> l <= r, 'LTE'),
-    [mk(GR.glob, '>',  GR.glob)] = carry_com(|l, r| -> l >  r, 'GT'),
-    [mk(GR.glob, '>=', GR.glob)] = carry_com(|l, r| -> l >= r, 'GTE'),
-    [mk(GR.glob, '==', GR.glob)] = carry_com(|l, r| -> l == r, 'EQ'),
-    [mk(GR.glob, '!=', GR.glob)] = carry_com(|l, r| -> l ~= r, 'NEQ'),
-  
     [mk(GR.glob, '%+', GR.blob)] = carry_int(|l, r| -> l + r, 'Add'),
     [mk(GR.glob, '%-', GR.blob)] = carry_int(|l, r| -> l - r, 'Sub'),
     [mk(GR.glob, '&',  GR.blob)] = carry_int(|l, r| -> l & r, 'BitAnd'),
