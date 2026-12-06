@@ -2,32 +2,7 @@
 
 package.cpath = "target/debug/lib?.so;" .. package.cpath
 
---local verylog = require('verylog')
-
-local verylog = {
-  declare_unit = function(name)
-    return {name=name}
-  end,
-  register_transition = function(unit)
-  end,
-  create_type_wire = function()
-  end,
-  create_type_reg = function(width)
-  end,
-  create_expr_ident = function(ident)
-  end,
-  create_expr_literal = function(v, width)
-  end,
-  create_expr_binary = function(lhs, op, rhs)
-  end,
-  create_expr_neg = function(unit, exp)
-  end,
-  create_expr_ternary = function(unit, cmp, lhs, rhs)
-  end,
-  verify_unit = function(unit)
-    print('verifying unit', unit.name)
-  end
-}
+local verylog = require('verylog')
 
 local ffi = require 'ffi'
 local src = io.open(arg[1], 'r'):read('*all'):gsub('//.-\n', '')

@@ -2,7 +2,7 @@ use low_luajit::{AmountReturned, LuaState, reg};
 use crate::ast::*;
 use std::ffi::CStr;
 
-mod automata;
+//mod automata;
 mod ast;
 
 const UNIT_TYPE_NAME: &CStr =  c"VerylogUnit";
@@ -57,7 +57,7 @@ extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn create_type_reg(mut lua: LuaState) -> AmountReturned {
     let width = lua.check_integer(1);
 
-    lua.new_full_userdata::<Type>(Type::Bus(width-1, 0));
+    lua.new_full_userdata::<Type>(Type::Bus(width as u32-1, 0));
 
 	if lua.new_userdata_metatable(TYPE_TYPE_NAME) {
 		unsafe { lua.set_drop_gc_metamethod::<Type>(); }
@@ -84,8 +84,8 @@ fn check_type(lua: &LuaState) -> &Type {
 
 extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
     let tp = check_type(&lua);
-    let v = lua.check_integer(1);
-    let exp = Expr::<Term>::Term(Literal{tp:tp, v:v});
+    let v = lua.check_integer(2);
+    let exp = Expr::<Term>::Term(ast::Term::Literal(Literal{tp: tp.clone(), v: v as u32}));
 
     lua.new_full_userdata::<Expr<Term>>(exp);
 

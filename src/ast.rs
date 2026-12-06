@@ -1,6 +1,6 @@
 // Ast representing the parsed Verylog
 
-#[derive(Hash, Eq, Debug, Clone)]
+#[derive(Hash, PartialEq, Eq, Debug, Clone)]
 pub(crate) struct Ident {
     pub(crate) name: String
 }
