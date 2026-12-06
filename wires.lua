@@ -303,13 +303,13 @@ local function state_expr_parser(unit, state)
       unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
 
       recurse_chunk(cmp_parser(unit.cmp, state), cmp)
---      chunk(state_expr_parser(unit.lhs, state), lhs)
---      chunk(state_expr_parser(unit.rhs, state), rhs)
---
---      print(inspect(unit))
---      assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
---
---      unit.node = verylog.create_stateexpr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
+      chunk(state_expr_parser(unit.lhs, state), lhs)
+      chunk(state_expr_parser(unit.rhs, state), rhs)
+
+      assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
+      unit.node = verylog.create_stateexpr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
+      
+      print(inspect(unit))
 
       print('meowmeowmeow')
       return true
