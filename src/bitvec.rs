@@ -40,6 +40,15 @@ impl BitVec {
                 }).1;
     }
 
+    pub fn slice(&self, from: usize, to: usize) -> BitSlice<'_> {
+        BitSlice::from(&self.contents[from..to])
+    }
+
+    pub fn as_slice(&self) -> BitSlice<'_> {
+        BitSlice::from(&self.contents)
+
+    }
+
     pub fn add(&mut self, num: u64) {
         for _ in 0..num {
             self.add_one();
@@ -75,25 +84,48 @@ impl From<u64> for BitVec {
     fn from(mut n: u64) -> BitVec {
         let mut bv = BitVec::new();
         let mut last_bit = 64;
-        while let Some(bit) = n.highest_one() {
-            n -= 2_u64.pow(bit);
-            for _ in 0..last_bit-(bit+1) {bv.contents.push(false)}
-            last_bit = bit;
-            bv.contents.push(true);
+        for i in 0..64 {
+            bv.contents.push(n & 1_u64 != 0);
+            n >>= 1;
         }
-        bv            
+        bv
     }
 }
 
 impl Into<u64> for BitVec {
     fn into(mut self) -> u64 {
-        let mut i = 0;
-        let mut sum = 0;
-        while let Some(b) = self.contents.pop() {
-            sum += (b as u64).pow(i);
-            i += 1;
-        }
-        sum
+        self.as_slice().into()
     }
 }
 
+
+
+pub struct BitSlice<'a> {
+    slice: &'a [bool]
+}
+
+impl<'a> BitSlice<'a> {
+    fn from(slice: &'a[bool]) -> BitSlice<'a> {
+        BitSlice{slice}
+    }
+}
+
+impl<'a> Index<usize> for BitSlice<'a> {
+    type Output = bool;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.slice[index]
+    }
+}
+
+impl<'a> Into<u64> for BitSlice<'a> {
+    fn into(self) -> u64 {
+        let mut val = 0;
+        let used_len = std::cmp::min(self.slice.len(), 64);
+        for i in 0..used_len {
+            if (self.slice[i]) {val |= 1_u64 << 63};
+            val >>= 1;
+        }
+        val >> 64-used_len // If any bits are unused, they be on the LSB side, we need to change that
+    }
+}
