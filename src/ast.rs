@@ -1,3 +1,4 @@
+#![allow(unused)]
 // Ast representing the parsed Verylog
 
 #[derive(Hash, PartialEq, Eq, Debug, Clone)]
