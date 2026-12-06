@@ -15,11 +15,12 @@ pub trait Automata<Condition, O:Eq> {
 
     fn start_state(&self) -> StateID;
 
-    // Get transitions from a given state
+    // Get transitions from a given state and the associated output
     // A condition is defined as as an arbitrary input condition and the set of
     // states it transitions to
+    // The automata output is based on state the transition comes from and the specified condition
     fn get_transitions<'a>(&'a self, from: StateID)
-        -> impl Iterator<Item=(Condition, impl IntoIterator<Item=StateID>)>;
+        -> impl Iterator<Item=(Condition, O, impl IntoIterator<Item=StateID>)>;
 
     // Apply a condition onto a state in the automata
     // If it isn't a valid condition None is returned
@@ -29,9 +30,10 @@ pub trait Automata<Condition, O:Eq> {
     fn apply_transition(self: &Self, from: StateID, by: Condition)
         -> Option<SmallVec<[StateID;4]>>;
 
-    // Get automata output from given automata state and input
-    // input may or may not be used depending on underlying automata
-    fn state_output(self: &Self, state: StateID, input: Condition) -> O;
+    // Depricated to combine functionallity with get_transitions 
+    // // Get automata output from given automata state and input
+    // // input may or may not be used depending on underlying automata
+    // fn state_output(self: &Self, state: StateID, input: Condition) -> O;
 }
 
 
@@ -76,13 +78,13 @@ struct BaseAutoIter<'a, const I: usize> {
 }
 
 impl<'a, const I: usize> Iterator for BaseAutoIter<'a, I> {
-    type Item = (u32, [StateID ; 1]);
+    type Item = (u32, bool, [StateID ; 1]);
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.cond_idx as usize == I {
             None 
         } else {
-            let ret = (self.cond_idx, [self.aut.transitions
+            let ret = (self.cond_idx, self.aut.acceptance[state.0 as usize], [self.aut.transitions
                 [self.state_idx as usize][self.cond_idx as usize]]);
             self.cond_idx += 1;
             Some(ret)
@@ -113,12 +115,12 @@ impl< const INPUT_SPACE: usize> Automata<u32, bool> for BasicAutomata<INPUT_SPAC
         Some(smallvec![self.transitions[from.0 as usize][by as usize]])
     }
 
-    fn state_output(self: &Self, state: StateID, input: u32) -> bool {
-        _ = input;
-        if state.0 as usize >= self.transitions.len() {
-            panic!("Invalid StateID received (out of bounds for state vec)")
-        }
-        self.acceptance[state.0 as usize]
-    }
+    // fn state_output(self: &Self, state: StateID, input: u32) -> bool {
+    //     _ = input;
+    //     if state.0 as usize >= self.transitions.len() {
+    //         panic!("Invalid StateID received (out of bounds for state vec)")
+    //     }
+    //     self.acceptance[state.0 as usize]
+    // }
 }
 
