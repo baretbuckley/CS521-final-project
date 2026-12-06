@@ -152,11 +152,13 @@ local function expr_parser(expr, scope)
     [mk(GR.integer)..'%s*$'] = val -> do
       expr.v = tonumber(val)
       expr.const = true
+      expr.node = verylog.create_expr_constant(expr.v)
       return true
     end,
     [mk(GR.ident)..'%s*$'] = ident -> do
       assert(scope[ident], 'Unknown identifier: '..ident)
       expr.ref = ident
+      expr.node = verylog.create_expr_ident(expr.ref)
       return true
     end,
   }

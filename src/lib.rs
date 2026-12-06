@@ -97,6 +97,34 @@ extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
+extern "C-unwind" fn create_expr_constant(mut lua: LuaState) -> AmountReturned {
+    let v = lua.check_integer(1);
+    let exp = Expr::<Term>::Term(ast::Term::Literal(Literal{tp: Type::Constant, v: v as u32}));
+
+    lua.new_full_userdata::<Expr<Term>>(exp);
+
+	if lua.new_userdata_metatable(EXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Expr<Term>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_expr_ident(mut lua: LuaState) -> AmountReturned {
+    let name = Ident::new(lua.check_string(1));
+    let exp = Expr::<Term>::Term(ast::Term::Ident(name));
+
+    lua.new_full_userdata::<Expr<Term>>(exp);
+
+	if lua.new_userdata_metatable(EXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Expr<Term>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
 extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
@@ -165,6 +193,8 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_type_reg,
         create_type_wire,
         create_expr_literal,
+        create_expr_constant,
+        create_expr_ident,
         register_transition,
         register_assign,
         verify_unit
