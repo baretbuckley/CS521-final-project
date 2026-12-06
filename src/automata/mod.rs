@@ -3,6 +3,7 @@ use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
 mod ndfa;
+mod auto_function;
 mod generate;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -21,7 +22,7 @@ pub trait Automata<Condition, O:Eq> {
         -> impl Iterator<Item=(Condition, impl IntoIterator<Item=StateID>)>;
 
     // Apply a condition onto a state in the automata
-    // If it isn't a valid None is returned
+    // If it isn't a valid condition None is returned
     // This could be due to the transition not being defined on the given condition
     // Or incase of a complex condition, it comprises of multiple inputs that
     //  translate to different states
