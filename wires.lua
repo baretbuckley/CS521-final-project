@@ -39,6 +39,16 @@ local function chunk(parser, src)
   return ok, i
 end
 
+local function recurse_chunk(ctx, s)
+  if ctx==true then return true end
+  if ctx==nil then parse_err(ctx, s, 1) end
+  for i, info in pairs(ctx) do
+    if s:find(info[1]) then
+      return recurse_chunk(info[2](s:match(info[1])), s)
+    end
+  end
+end
+
 local clean = s -> s:match('%s*(.*)%s*')
 
 ---- verifier state ----
@@ -80,30 +90,11 @@ local arguments_parser = args -> {
   end,
 }
 
-local function ordered_parse(ctx, s, i)
-  if ctx==true then return true, i end
-  if ctx==nil then parse_err(ctx, s, i) end
-  for i, info in pairs(ctx) do
-    local b, e = s:find(info[1], i)
-    if b then
-      return parse_ordered(info[2](s:match(info[1], i)), s, e+1)
-    end
-  end
-end
-
-local function ordered_chunk(parser, src)
-  local ok, i = true, 1
-  repeat
-    ok, i = ordered_parse(parser, src, i)
-  until not ok
-  return ok, i
-end
-
 function cmp_parser(expr, scope)
   local carry_com = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
-    chunk(expr_parser(lexp, scope), l)
-    chunk(expr_parser(rexp, scope), r)
+    recurse_chunk(expr_parser(lexp, scope), l)
+    recurse_chunk(expr_parser(rexp, scope), r)
 
     if lexp.const and rexp.const then
       error('[constant cmp reduction] implement me :3')
@@ -119,13 +110,22 @@ function cmp_parser(expr, scope)
   end
 
   return {
+    -- "("Cmp")"
+    {mk(GR.args,'$'), cmp -> do
+      expr.sub = {}
+      recurse_chunk(cmp_parser(expr.sub, scope), cmp:sub(2,-2))
+      print(inspect(expr))
+
+      expr.node = expr.sub.node
+      return true
+    end},
     -- LogicalOp = "&&" | "||" ;
     {mk(GR.glob, '&&', GR.blob), |lhs, rhs| -> do
-      expr.lterm, expr.rexp = {}, {}
-      chunk(cmp_parser(expr.lterm), l)
-      chunk(cmp_parser(expr.rexp), r)
+      expr.lexp, expr.rexp = {}, {}
+      recurse_chunk(cmp_parser(expr.lexp), l)
+      recurse_chunk(cmp_parser(expr.rexp), r)
 
-      expr.node = verylog.create_cmpexpr_and(expr.lterm.node, expr.rexp.node)
+      expr.node = verylog.create_cmpexpr_and(expr.lexp.node, expr.rexp.node)
 
       return true
     end},
@@ -133,34 +133,27 @@ function cmp_parser(expr, scope)
       return true
     end},
     -- CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
-    {mk(GR.glob, '<',  GR.blob), carry_com(|l, r| -> l <  r, 'LT' )},
+    {mk(GR.glob, '<',  GR.blob), carry_com(|l, r| -> l < r, 'LT')},
     {mk(GR.glob, '<=', GR.blob), carry_com(|l, r| -> l <= r, 'LTE')},
-    {mk(GR.glob, '>',  GR.blob), carry_com(|l, r| -> l >  r, 'GT' )},
+    {mk(GR.glob, '>',  GR.blob), carry_com(|l, r| -> l > r, 'GT')},
     {mk(GR.glob, '>=', GR.blob), carry_com(|l, r| -> l >= r, 'GTE')},
-    {mk(GR.glob, '==', GR.blob), carry_com(|l, r| -> l == r, 'EQ' )},
+    {mk(GR.glob, '==', GR.blob), carry_com(|l, r| -> l == r, 'EQ')},
     {mk(GR.glob, '!=', GR.blob), carry_com(|l, r| -> l ~= r, 'NEQ')},
     {mk('!', GR.blob), neg -> do
       return true
     end},
-    -- CmpTerm = "true" | "false" ;
+    -- "true" | "false" ;
     {mk('true','$'), || -> do
       term.v = true
-      term.node = verylog.create_cmpterm_true()
+      term.node = verylog.create_cmpexpr_true()
 
       return true
     end},
     {mk('false','$'), || -> do
       term.v = false
-      term.node = verylog.create_cmpterm_false()
+      term.node = verylog.create_cmpexpr_false()
 
       return true
-    end},
-    -- "("Cmp")"
-    {mk(GR.args,'$'), cmp -> do
-      expr.term = {}
-      chunk(cmp_parser(expr.term, scope), cmp:sub(2,-2))
-
-      expr.node = verylog.create_cmpexpr_term(expr.term.node)
     end},
   }
 end
@@ -168,8 +161,8 @@ end
 function expr_parser(expr, scope)
   local carry_int = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
-    chunk(expr_parser(lexp, scope), l)
-    chunk(expr_parser(rexp, scope), r)
+    recurse_chunk(expr_parser(lexp, scope), l)
+    recurse_chunk(expr_parser(rexp, scope), r)
 
     if lexp.const and rexp.const then
       assert(lexp.v and rexp.v, 'Invalid binary expression')
@@ -199,46 +192,46 @@ function expr_parser(expr, scope)
   end
 
   return {
-    [mk(GR.glob, '%+', GR.blob)] = carry_int(|l, r| -> l + r, 'Add'),
-    [mk(GR.glob, '%-', GR.blob)] = carry_int(|l, r| -> l - r, 'Sub'),
-    [mk(GR.glob, '&',  GR.blob)] = carry_int(|l, r| -> l & r, 'BitAnd'),
-    [mk(GR.glob, '%^', GR.blob)] = carry_int(|l, r| -> l ~ r, 'BitOr'),
-    [mk(GR.glob, '|',  GR.blob)] = carry_int(|l, r| -> l | r, 'BitXor'),
-    [mk(GR.integer, '\'b', GR.integer)..'%s*$'] = |width, val| -> do
+    {mk(GR.glob, '%^', GR.blob), carry_int(|l, r| -> l ~ r, 'BitOr')},
+    {mk(GR.glob, '&',  GR.blob), carry_int(|l, r| -> l & r, 'BitAnd')},
+    {mk(GR.glob, '|',  GR.blob), carry_int(|l, r| -> l | r, 'BitXor')},
+    {mk(GR.glob, '%+', GR.blob), carry_int(|l, r| -> l + r, 'Add')},
+    {mk(GR.glob, '%-', GR.blob), carry_int(|l, r| -> l - r, 'Sub')},
+    {mk(GR.integer, '\'b', GR.integer)..'%s*$', |width, val| -> do
       expr.v = tonumber(val)
       expr.w = tonumber(width)
       expr.const = true
       expr.tp = verylog.create_type_reg(expr.w)
       expr.node = verylog.create_expr_literal(expr.tp, expr.v)
       return true
-    end,
-    [mk(GR.integer, '\'d', GR.integer)..'%s*$'] = |width, val| -> do
+    end},
+    {mk(GR.integer, '\'d', GR.integer)..'%s*$', |width, val| -> do
       expr.v = tonumber(val, 2)
       expr.w = tonumber(width)
       expr.const = true
       expr.tp = verylog.create_type_reg(expr.w)
       expr.node = verylog.create_expr_literal(expr.tp, expr.v)
       return true
-    end,
-    [mk(GR.integer)..'%s*$'] = val -> do
+    end},
+    {mk(GR.integer)..'%s*$', val -> do
       expr.v = tonumber(val)
       expr.const = true
       expr.node = verylog.create_expr_constant(expr.v)
       return true
-    end,
-    [mk(GR.ident)..'%s*$'] = ident -> do
+    end},
+    {mk(GR.ident)..'%s*$', ident -> do
       assert(scope[ident], 'Unknown identifier: '..ident)
       expr.ref = ident
       expr.node = verylog.create_expr_ident(expr.ref)
       return true
-    end,
+    end},
   }
 end
 
 local initialization_parser = init -> {
   [mk(GR.ident, ':', GR.glob)..','] = |name, expr| -> do
     local constexpr = {}
-    chunk(expr_parser(constexpr), expr)
+    recurse_chunk(expr_parser(constexpr), expr)
 
     init[name] = constexpr
     return true
@@ -254,7 +247,7 @@ local implementation_parser = impl -> {
     assert(not impl.comb_assignments[id], comberr)
 
     local assign_exp = {}
-    chunk(expr_parser(assign_exp), exp)
+    recurse_chunk(expr_parser(assign_exp), exp)
     impl.comb_assignments[id] = assign_exp
 
     print('\tassigning', lhs, 'to', rhs, 'combinatorially')
@@ -265,7 +258,7 @@ local implementation_parser = impl -> {
     assert(not impl.comb_assignments[id], comberr)
 
     local assign_exp = {}
-    chunk(expr_parser(assign_exp), exp)
+    recurse_chunk(expr_parser(assign_exp), exp)
     impl.comb_assignments[id] = assign_exp
 
     print('\tassigning', id, 'to', exp, 'combinatorially')
@@ -281,7 +274,7 @@ local implementation_parser = impl -> {
   [mk('if', GR.glob, GR.body)] = |cmp, body| -> do
 
     local pred = {}
-    chunk(expr_parser(pred), cmp)
+    recurse_chunk(expr_parser(pred), cmp)
     
     -- chunk(implementation_parser(), body:sub(2,-2))
 
@@ -309,7 +302,7 @@ local function state_expr_parser(unit, state)
     [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
       unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
 
-      ordered_chunk(cmp_parser(unit.cmp, state), cmp)
+      recurse_chunk(cmp_parser(unit.cmp, state), cmp)
 --      chunk(state_expr_parser(unit.lhs, state), lhs)
 --      chunk(state_expr_parser(unit.rhs, state), rhs)
 --
@@ -353,7 +346,7 @@ local state_desc_parser = unit -> {
     local tfns = {}
 
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
-    chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
+    recurse_chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
     chunk(state_expr_parser(tfns.state_expr, unit.args), state_expr)
     print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
