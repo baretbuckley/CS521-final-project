@@ -3,6 +3,7 @@ use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
 mod ndfa;
+mod generate;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct StateID(u32);

@@ -1,50 +1,45 @@
-
-
-
 // Ast representing the parsed Verylog
 
-
-
+#[derive(Debug)]
 pub(crate) struct Ident {
-    name: String
+    pub(crate) name: String
 }
+
+#[derive(Debug)]
 struct Literal {
 
 }
 
+#[derive(Debug)]
 pub(crate) enum Type {
     Wire,
     Clock,
     Bus(u32, u32),
 }
 
-
-
+#[derive(Debug)]
 struct FnCall {
 
 }
 
-
-struct StateDecl {
-
-}
-
+#[derive(Debug)]
 pub(crate) struct FunctionDecl {
     pub(crate) name: Ident,
     pub(crate) params: Vec<(Ident, Type)>,
     pub(crate) ret_type: Type,
 }
 
-
 // State Description
 
-struct StateRule {
-    name: Ident,
-    return_expr: Expr<Term>,
-    transition: StateExpr
+#[derive(Debug)]
+pub(crate) struct StateDesc {
+    pub(crate) name: Ident,
+    pub(crate) return_expr: Expr<Term>,
+    pub(crate) transition: StateExpr
 }
 
-enum StateExpr {
+#[derive(Debug)]
+pub(crate) enum StateExpr {
     Any,
     State(Ident),
     Optional(Box<StateExpr>, Box<StateExpr>), // Can go to either state (non-deterministically)
@@ -63,7 +58,8 @@ enum StateExpr {
 // CmpOp = < | <= | > | >= | == | != ;
 // CmpTerm = true | false | ( CmpExpr )
 
-enum CompareOp {
+#[derive(Debug)]
+pub(crate) enum CompareOp {
     LT, // <
     LTE, // <=
     GT, // >
@@ -72,13 +68,15 @@ enum CompareOp {
     NEQ, // !=
 }
 
-enum CmpTerm<T> {
+#[derive(Debug)]
+pub(crate) enum CmpTerm<T> {
     True,
     False,
     Group(Box<CmpExpr<T>>)
 }
 
-enum CmpExpr<T> {
+#[derive(Debug)]
+pub(crate) enum CmpExpr<T> {
     CmpOp(Expr<T>, CompareOp, Expr<T>),
     And(CmpTerm<T>, Box<CmpExpr<T>>),
     Or(CmpTerm<T>, Box<CmpExpr<T>>),
@@ -94,11 +92,13 @@ enum CmpExpr<T> {
 // BinaryOp = +  |  -  |  &  |  "|"  |  ^  ;
 // Term = Literal | Ident | ( Expr )  | Expr
 
-enum Term {
+#[derive(Debug)]
+pub(crate) enum Term {
     Literal(Literal),
     Ident(Ident),
 }
 
+#[derive(Debug)]
 pub(crate) enum BinaryOp {
     Add,
     Sub,
@@ -107,6 +107,7 @@ pub(crate) enum BinaryOp {
     BitXor,
 }
 
+#[derive(Debug)]
 pub(crate) enum Expr<T> {
     Binary(Box<Expr<T>>, BinaryOp, Box<Expr<T>>),
     BinaryNeg(Box<Expr<T>>),
@@ -114,6 +115,7 @@ pub(crate) enum Expr<T> {
     Term(T),
 }
 
+#[derive(Debug)]
 pub(crate) enum Statement {
     VarDecl(Ident, Type, Expr<Term>),
     Assign(Ident, Expr<Term>),
@@ -122,12 +124,13 @@ pub(crate) enum Statement {
     Return(Expr<Term>),
 }
 
-enum Element {
-    Description(Ident, FnCall, Vec<StateRule>),
+#[derive(Debug)]
+pub(crate) enum Element {
     Function(FunctionDecl, Statement),
-    StatefulFunction(FunctionDecl, Vec<(Ident,Type)>, Vec<Statement>),
+    StatefulFunction(FunctionDecl, Vec<(Ident,Type)>, Vec<Statement>, Vec<StateDesc>),
 }
 
-struct Module {
+#[derive(Debug)]
+pub(crate) struct Module {
     elements: Vec<Element>,
 }
