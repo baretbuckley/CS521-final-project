@@ -11,7 +11,11 @@ pub fn generate_ndfa(element: &Element) -> NDFA<u32, u32> {
         let mut transitions = Vec::new();
 
         for rule in rules {
-            let StateDesc{ name: Ident{ name: name}, return_expr: return_exp, transition: state_ret } = rule;
+            let StateDesc{
+                name: Ident{ name: name },
+                return_expr: return_exp,
+                transition: state_ret
+            } = rule;
             
             if !states.contains_key(&name) {
                 states.insert(name, StateID(states.len() as u32));

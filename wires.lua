@@ -80,16 +80,8 @@ local arguments_parser = args -> {
   end,
 }
 
-local bool_binops = {
-  { mk(GR.glob, '==', GR.glob) },
-  { mk(GR.glob, '<',  GR.glob) },
-  { mk(GR.glob, '<=', GR.glob) },
-  { mk(GR.glob, '>=', GR.glob) },
-  { mk(GR.glob, '>',  GR.glob) },
-}
-
 local function expr_parser(expr, scope)
-  local carry = |eval, op| -> |l, r| -> do
+  local carry_int = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
     chunk(expr_parser(lexp), l)
     chunk(expr_parser(rexp), r)
@@ -113,14 +105,41 @@ local function expr_parser(expr, scope)
     return true
   end
 
+  local carry_com = |eval, op| -> |l, r| -> do
+    local lexp, rexp = {}, {}
+    chunk(expr_parser(lexp), l)
+    chunk(expr_parser(rexp), r)
+
+    if lexp.const and rexp.const then
+      error('implement me :3')
+    else
+      expr.comp_op = op
+    end
+
+    return true
+  end
+
   return {
-    [mk(GR.glob, '%+', GR.blob)] = carry(|l, r| -> l + r, 'Add'),
-    [mk(GR.glob, '%-', GR.blob)] = carry(|l, r| -> l - r, 'Sub'),
-    [mk(GR.glob, '&',  GR.blob)] = carry(|l, r| -> l & r, 'BitAnd'),
-    [mk(GR.glob, '%^', GR.blob)] = carry(|l, r| -> l ~ r, 'BitOr'),
-    [mk(GR.glob, '|',  GR.blob)] = carry(|l, r| -> l | r, 'BitXor'),
+    [mk(GR.glob, '<',  GR.glob)] = carry_com(|l, r| -> l <  r, 'LT'),
+    [mk(GR.glob, '<=', GR.glob)] = carry_com(|l, r| -> l <= r, 'LTE'),
+    [mk(GR.glob, '>',  GR.glob)] = carry_com(|l, r| -> l >  r, 'GT'),
+    [mk(GR.glob, '>=', GR.glob)] = carry_com(|l, r| -> l >= r, 'GTE'),
+    [mk(GR.glob, '==', GR.glob)] = carry_com(|l, r| -> l == r, 'EQ'),
+    [mk(GR.glob, '!=', GR.glob)] = carry_com(|l, r| -> l ~= r, 'NEQ'),
+  
+    [mk(GR.glob, '%+', GR.blob)] = carry_int(|l, r| -> l + r, 'Add'),
+    [mk(GR.glob, '%-', GR.blob)] = carry_int(|l, r| -> l - r, 'Sub'),
+    [mk(GR.glob, '&',  GR.blob)] = carry_int(|l, r| -> l & r, 'BitAnd'),
+    [mk(GR.glob, '%^', GR.blob)] = carry_int(|l, r| -> l ~ r, 'BitOr'),
+    [mk(GR.glob, '|',  GR.blob)] = carry_int(|l, r| -> l | r, 'BitXor'),
     [mk(GR.integer, '\'b', GR.integer)..'%s*$'] = |width, val| -> do
       expr.v = tonumber(val)
+      expr.w = tonumber(width)
+      expr.const = true
+      return true
+    end,
+    [mk(GR.integer, '\'d', GR.integer)..'%s*$'] = |width, val| -> do
+      expr.v = tonumber(val, 2)
       expr.w = tonumber(width)
       expr.const = true
       return true
@@ -148,15 +167,29 @@ local initialization_parser = init -> {
   end,
 }
 
+local comberr = 'cannot combinatorially assign to the same location more than once'
+
 -- Statement
 local implementation_parser = impl -> {
   -- "let" id ":" Type "=" Expr
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
+    assert(not impl.comb_assignments[id], comberr)
+
+    local assign_exp = {}
+    chunk(expr_parser(assign_exp), exp)
+    impl.comb_assignments[id] = assign_exp
+
     print('\tassigning', lhs, 'to', rhs, 'combinatorially')
     return true
   end,
   -- id "=" Expr (combinatorial assignment)
   [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
+    assert(not impl.comb_assignments[id], comberr)
+
+    local assign_exp = {}
+    chunk(expr_parser(assign_exp), exp)
+    impl.comb_assignments[id] = assign_exp
+
     print('\tassigning', id, 'to', exp, 'combinatorially')
     return true
   end,
@@ -168,10 +201,20 @@ local implementation_parser = impl -> {
   end,
   -- "if" Cmp "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body)] = |cmp, body| -> do
+
+    local pred = {}
+    chunk(expr_parser(pred), cmp)
+    
+    -- chunk(implementation_parser(), body:sub(2,-2))
+
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}" "else" "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body, 'else', GR.body)] = |cmp, body_t, body_f| -> do
+
+    -- chunk(implementation_parser(), body_t:sub(2,-2))
+    -- chunk(implementation_parser(), body_f:sub(2,-2))
+
     return true
   end,
   -- "return" Expr

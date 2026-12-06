@@ -1,5 +1,5 @@
 use low_luajit::{AmountReturned, LuaState, reg};
-use crate::ast::{Element, FunctionDecl, Statement, StateDesc, Ident, Type};
+use crate::ast::{Element, FunctionDecl, Statement, StateDesc, Ident, Type, CompareOp, BinaryOp};
 use std::ffi::CStr;
 
 mod automata;
@@ -56,6 +56,34 @@ extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
 	lua.return_nil()
+}
+
+extern "C-unwind" fn create_expr(mut lua: LuaState) -> AmountReturned {
+    let s = lua.check_string(1);
+
+    let comp_op = match s {
+        "LT"  => CompareOp::LT,
+        "LTE" => CompareOp::LTE,
+        "GT"  => CompareOp::GT,
+        "GTE" => CompareOp::GTE,
+        "EQ"  => CompareOp::EQ,
+        "NEQ" => CompareOp::NEQ,
+        _ => CompareOp::EQ // fixme
+    };
+
+    let bin_op = match s {
+        "Add" => BinaryOp::Add,
+        "Sub" => BinaryOp::Sub,
+        "BitAnd" => BinaryOp::BitAnd,
+        "BitOr" => BinaryOp::BitOr,
+        "BitXor" => BinaryOp::BitXor,
+        _ => BinaryOp::Add // fixme
+    };
+
+    //CmpExpr
+    //Expr
+
+    lua.return_nil()
 }
 
 extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
