@@ -1,9 +1,11 @@
+#![allow(unused)]
 use low_luajit::{AmountReturned, LuaState, reg};
 use crate::ast::*;
 use std::ffi::CStr;
 
 //mod automata;
 mod ast;
+mod bitvec;
 
 const UNIT_TYPE_NAME: &CStr =  c"VerylogUnit";
 const TYPE_TYPE_NAME: &CStr =  c"VerylogType";
