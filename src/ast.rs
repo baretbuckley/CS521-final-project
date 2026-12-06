@@ -12,8 +12,9 @@ impl Ident {
 }
 
 #[derive(Debug, Clone)]
-struct Literal {
-
+pub(crate) struct Literal {
+    pub(crate) tp: Type,
+    pub(crate) v: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -24,7 +25,7 @@ pub(crate) enum Type {
 }
 
 #[derive(Debug, Clone)]
-struct FnCall {
+pub(crate) struct FnCall {
 
 }
 

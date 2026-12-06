@@ -3,10 +3,6 @@
 version = 4
 
 [[package]]
-name = "group-by"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a51b9aaecf002680797bcec029a721d9efdddeb6b1651045ad6690912cc02784"
 name = "bitvec"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23,6 +19,12 @@ name = "funty"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+
+[[package]]
+name = "group-by"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a51b9aaecf002680797bcec029a721d9efdddeb6b1651045ad6690912cc02784"
 
 [[package]]
 name = "low-luajit"
@@ -52,8 +54,8 @@ checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
 name = "verylog"
 version = "0.1.0"
 dependencies = [
- "group-by",
  "bitvec",
+ "group-by",
  "low-luajit",
  "smallvec",
 ]

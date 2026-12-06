@@ -2,7 +2,32 @@
 
 package.cpath = "target/debug/lib?.so;" .. package.cpath
 
-local verylog = require('verylog')
+--local verylog = require('verylog')
+
+local verylog = {
+  declare_unit = function(name)
+    return {name=name}
+  end,
+  register_transition = function(unit)
+  end,
+  create_type_wire = function()
+  end,
+  create_type_reg = function(width)
+  end,
+  create_expr_ident = function(ident)
+  end,
+  create_expr_literal = function(v, width)
+  end,
+  create_expr_binary = function(lhs, op, rhs)
+  end,
+  create_expr_neg = function(unit, exp)
+  end,
+  create_expr_ternary = function(unit, cmp, lhs, rhs)
+  end,
+  verify_unit = function(unit)
+    print('verifying unit', unit.name)
+  end
+}
 
 local ffi = require 'ffi'
 local src = io.open(arg[1], 'r'):read('*all'):gsub('//.-\n', '')
@@ -100,6 +125,7 @@ local function expr_parser(expr, scope)
       expr.binop = op
       expr.lhs = lexp
       expr.rhs = rexp
+      expr.node = verylog.create_expr_binary(lexp.node, rexp.node)
     end
 
     return true
@@ -136,12 +162,16 @@ local function expr_parser(expr, scope)
       expr.v = tonumber(val)
       expr.w = tonumber(width)
       expr.const = true
+      expr.tp = verylog.create_type_reg(expr.w)
+      expr.node = verylog.create_expr_literal(expr.tp, expr.v)
       return true
     end,
     [mk(GR.integer, '\'d', GR.integer)..'%s*$'] = |width, val| -> do
       expr.v = tonumber(val, 2)
       expr.w = tonumber(width)
       expr.const = true
+      expr.tp = verylog.create_type_reg(expr.w)
+      expr.node = verylog.create_expr_literal(expr.tp, expr.v)
       return true
     end,
     [mk(GR.integer)..'%s*$'] = val -> do
@@ -236,6 +266,7 @@ local state_desc_parser = unit -> {
     chunk(expr_parser(tfns.state_expr, unit.args), state_expr)
     print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
+    
     --verylog.register_transition(unit.verifier, )
 
     --unit.rettp

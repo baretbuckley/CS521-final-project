@@ -1,11 +1,13 @@
 use low_luajit::{AmountReturned, LuaState, reg};
-use crate::ast::{Element, FunctionDecl, Statement, StateDesc, Ident, Type, CompareOp, BinaryOp};
+use crate::ast::*;
 use std::ffi::CStr;
 
 mod automata;
 mod ast;
 
 const UNIT_TYPE_NAME: &CStr =  c"VerylogUnit";
+const TYPE_TYPE_NAME: &CStr =  c"VerylogType";
+const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
 
 struct Unit {
     decl: FunctionDecl,
@@ -48,6 +50,49 @@ extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
 	lua.set_metatable(-2);
 
     println!("[rust] declared a new unit");
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_type_reg(mut lua: LuaState) -> AmountReturned {
+    let width = lua.check_integer(1);
+
+    lua.new_full_userdata::<Type>(Type::Bus(width-1, 0));
+
+	if lua.new_userdata_metatable(TYPE_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Type>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_type_wire(mut lua: LuaState) -> AmountReturned {
+    lua.new_full_userdata::<Type>(Type::Wire);
+
+	if lua.new_userdata_metatable(TYPE_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Type>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+fn check_type(lua: &LuaState) -> &Type {
+	unsafe { lua.check_full_userdata::<Type>(1, TYPE_TYPE_NAME) }
+}
+
+extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
+    let tp = check_type(&lua);
+    let v = lua.check_integer(1);
+    let exp = Expr::<Term>::Term(Literal{tp:tp, v:v});
+
+    lua.new_full_userdata::<Expr<Term>>(exp);
+
+	if lua.new_userdata_metatable(EXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Expr<Term>>(); }
+	}
+	lua.set_metatable(-2);
 
 	lua.return_any(1)
 }
@@ -115,5 +160,13 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
 
 #[unsafe(no_mangle)]
 extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
-    lua.return_module(reg![declare_unit, register_transition, register_assign, verify_unit])
+    lua.return_module(reg![
+        declare_unit,
+        create_type_reg,
+        create_type_wire,
+        create_expr_literal,
+        register_transition,
+        register_assign,
+        verify_unit
+    ])
 }
