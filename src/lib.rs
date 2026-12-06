@@ -238,7 +238,7 @@ extern "C-unwind" fn create_cmpexpr_false(mut lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn create_cmpexpr_cmp(mut lua: LuaState) -> AmountReturned {
     let lhs = check_expr(&lua, 1);
     let op = lua.check_string(2);
-    let rhs = check_expr(&lua, 2);
+    let rhs = check_expr(&lua, 3);
 
     let comp_op = match op {
         "LT"  => CompareOp::LT,
