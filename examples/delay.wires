@@ -16,8 +16,8 @@ implement two_step_delay
 //   automata defined in the description block.
 describe two_step_delay with (count: 4'b0, reached: 0)
 {
-  s00 : 0 => in ? s01 : s00;
-  s01 : 0 => in ? s11 : s10;
-  s10 : 1 => in ? s01 : s00;
-  s11 : 1 => in ? s11 : s10;
+  s00 : 0 => (in != 0) ? s01 : s00;
+  s01 : 0 => (in != 0) ? s11 : s10;
+  s10 : 1 => (in != 0) ? s01 : s00;
+  s11 : 1 => (in != 0) ? s11 : s10;
 }

@@ -206,23 +206,6 @@ extern "C-unwind" fn create_stateexpr_optional(mut lua: LuaState) -> AmountRetur
 	lua.return_any(1)
 }
 
-extern "C-unwind" fn create_stateexpr_ternary(mut lua: LuaState) -> AmountReturned {
-//    let cmp = check_expr(&lua, 1);
-//    let lhs = check_stateexpr(&lua, 2);
-//    let rhs = check_stateexpr(&lua, 3);
-//
-//    let exp = StateExpr::Ternary(cmp, Box::new(lhs.clone()), Box::new(rhs.clone()));
-//
-//    lua.new_full_userdata::<StateExpr>(exp);
-
-	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
-	}
-	lua.set_metatable(-2);
-
-	lua.return_any(1)
-}
-
 fn check_cmpterm(lua: &LuaState, i: i32) -> &CmpTerm<Term> {
 	unsafe { lua.check_full_userdata::<CmpTerm<Term>>(i, CMPTERM_TYPE_NAME) }
 }
@@ -338,6 +321,37 @@ extern "C-unwind" fn create_cmpexpr_not(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
+extern "C-unwind" fn create_cmpexpr_term(mut lua: LuaState) -> AmountReturned {
+    let term = check_cmpterm(&lua, 1);
+
+    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Term(term.clone()));
+
+	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_stateexpr_ternary(mut lua: LuaState) -> AmountReturned {
+    let cmp = check_cmpexpr(&lua, 1);
+    let lhs = check_stateexpr(&lua, 2);
+    let rhs = check_stateexpr(&lua, 3);
+
+    let exp = StateExpr::Ternary(cmp.clone(), Box::new(lhs.clone()), Box::new(rhs.clone()));
+
+    lua.new_full_userdata::<StateExpr>(exp);
+
+	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+
 extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
@@ -390,6 +404,7 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_cmpexpr_and,
         create_cmpexpr_or,
         create_cmpexpr_not,
+        create_cmpexpr_term,
         // binary expressions
         create_expr_literal,
         create_expr_constant,
@@ -398,6 +413,7 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         // state expressions
         create_stateexpr_ident,
         create_stateexpr_optional,
+        create_stateexpr_ternary,
         create_stateexpr_any,
         register_transition,
         // implementation
