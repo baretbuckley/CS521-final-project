@@ -19,6 +19,7 @@ pub(crate) struct Literal {
 
 #[derive(Debug, Clone)]
 pub(crate) enum Type {
+    Constant,
     Wire,
     Clock,
     Bus(u32, u32),
