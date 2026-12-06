@@ -93,9 +93,16 @@ local function expr_parser(expr, scope)
       end
 
       expr.v = eval(lexp.v, rexp.v)
-      print(lexp.v, rexp.v, expr.v)
+      --print(lexp.v, rexp.v, expr.v)
       expr.w = lexp.w
       expr.const = true
+      if expr.w then
+        assert(lexp.tp and expr.v)
+        expr.node = verylog.create_expr_literal(lexp.tp, expr.v)
+      else
+        assert(expr.v)
+        expr.node = verylog.create_expr_constant(expr.v)
+      end
     else
       expr.binop = op
       expr.lhs = lexp
