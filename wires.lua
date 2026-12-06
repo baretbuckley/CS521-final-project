@@ -182,20 +182,22 @@ local implementation_parser = impl -> {
   end
 }
 
-local state_desc_parser = mod -> {
+local state_desc_parser = unit -> {
   -- id ":" Expr "=>" StateExpr ;
   [mk(GR.ident, ':', GR.glob, '=>', GR.glob, ';')] = |id, expr, state_expr| -> do
-    if mod.desc[id] then error('duplicate state '..id) end
+    if unit.desc[id] then error('duplicate state '..id) end
     local tfns = {}
 
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
-    chunk(expr_parser(tfns.expr, mod.args), expr) -- must be same type as return type
-    chunk(expr_parser(tfns.state_expr, mod.args), state_expr)
+    chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
+    chunk(expr_parser(tfns.state_expr, unit.args), state_expr)
     print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
-    --mod.rettp
+    --verylog.register_transition(unit.verifier, )
 
-    mod.desc[id] = tfns
+    --unit.rettp
+
+    unit.desc[id] = tfns
     return true
   end
 }
@@ -210,13 +212,13 @@ local declaration_parser = {
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      local checker = verylog.declare_unit(name, args, rettp)
-      units[name] = { args=args, rettp=rettp, state=state, checker=checker }
+      local verifier = verylog.declare_unit(name, args, rettp)
+      units[name] = { args=args, rettp=rettp, state=state, verifier=verifier }
 
       return true
     end },
     implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
-      assert(units[name], fmt('module `%s` must be declared before being implemented', name))
+      assert(units[name], fmt('unit `%s` must be declared before being implemented', name))
       print('[implementation]', name)
 
       units[name].impl = { seq_assignments = {} }
@@ -226,7 +228,7 @@ local declaration_parser = {
     end },
     describe = { [mk(GR.ident, 'with', GR.args, GR.body)] =
     |name, init_state, body| -> do -- stateful
-      assert(units[name], fmt('module `%s` must be declared before being defined', name))
+      assert(units[name], fmt('unit `%s` must be declared before being defined', name))
       print('[description]', name)
 
       local init = {}
@@ -237,7 +239,7 @@ local declaration_parser = {
 
       return true
     end, [mk(GR.ident, GR.body)] = |name, body| -> do -- stateless
-      assert(units[name], fmt('module `%s` must be declared before being defined', name))
+      assert(units[name], fmt('unit `%s` must be declared before being defined', name))
       print('[description]', name)
 
       units[name].desc = { transitions = {} }
@@ -250,7 +252,7 @@ local declaration_parser = {
 
 chunk(declaration_parser, src)
 
--- Then verify all modules
-for nm, mod in pairs(units) do
-  verylog.verify_unit(mod.checker)
+-- Then verify all units
+for nm, unit in pairs(units) do
+  verylog.verify_unit(unit.verifier)
 end

@@ -52,27 +52,40 @@ extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
-extern "C-unwind" fn register_arg(lua: LuaState) -> AmountReturned {
-    println!("[rust] registered an argument into rust");
-
-	lua.return_nil()
-}
-
 extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
 	lua.return_nil()
 }
 
-extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
+extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
+    println!("[rust] registered an assignment into rust");
+
     let unit = check_unit_mut(&mut lua);
 
+//    StateDesc {
+//        name: Ident,
+//        return_expr: Expr<Term>,
+//        transition: StateExpr
+//    }
+
+	lua.return_nil()
+}
+
+extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
+    let unit = check_unit_mut(&mut lua);
     println!("[rust] verifying unit {}", unit.decl.name.name);
+
+    let elem = Element::StatefulFunction(
+        unit.decl.clone(),
+        unit.state.clone(),
+        unit.statements.clone(),
+        unit.desc.clone());
 
 	lua.return_none()
 }
 
 #[unsafe(no_mangle)]
 extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
-    lua.return_module(reg![declare_unit, register_arg, register_assign, verify_unit])
+    lua.return_module(reg![declare_unit, register_transition, register_assign, verify_unit])
 }
