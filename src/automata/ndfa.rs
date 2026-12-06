@@ -3,21 +3,21 @@ use smallvec::SmallVec;
 use group_by::group_by;
 use std::hash::Hash;
 
-struct Transition<I: Eq, O: Eq> {
-    from: StateID,
-    to: StateID,
-    on: I,
-    output: O
+pub(crate) struct Transition<I: Eq, O: Eq> {
+    pub(crate) from: StateID,
+    pub(crate) to: StateID,
+    pub(crate) on: I,
+    pub(crate) output: O
 }
 
-struct NDFAIterator<'a, I: Eq + Hash + Clone, O: Eq> {
+pub(crate) struct NDFAIterator<'a, I: Eq + Hash + Clone, O: Eq> {
     ndfa: &'a NDFA<I, O>,
     state: StateID,
     index: usize
 }
 
-struct NDFA<I: Eq + Hash + Clone, O: Eq> {
-    transitions: Vec<Transition<I, O>>,
+pub(crate) struct NDFA<I: Eq + Hash + Clone, O: Eq> {
+    pub(crate) transitions: Vec<Transition<I, O>>,
 }
 
 impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
@@ -48,6 +48,12 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
     }
 }
 
+impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
+    pub fn get_states(&self) -> Vec<StateID> {
+        self.transitions.iter().map(|tr| Vec::from([tr.from, tr.to])).flatten().fold(Vec::new(), |mut acc, state| {if !acc.contains(&state) {acc.push(state)} acc})
+    }
+}
+
 impl<'a, I: Eq + Hash + Clone, O: Eq> Iterator for NDFAIterator<'a, I, O> {
     type Item = (I, Vec<StateID>);
     
@@ -58,5 +64,5 @@ impl<'a, I: Eq + Hash + Clone, O: Eq> Iterator for NDFAIterator<'a, I, O> {
         self.index += 1;
         out
     }
-
 }
+

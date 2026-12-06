@@ -41,14 +41,11 @@ ParamArg = id ":" Type ;
 Function = "function" id "(" {ParamArg ","} [ParamArg] ")"
             "{" {Statement ";"} "}" ;
 
-StateFunction = "function" id "(" {ParamArg ","} [ParamArg] ")"
-    "with" "(" {id ":" RegType ","} [id ":" RegType]")"
-    "on" id
+DeclareStateFunction = "function" id "(" {ParamArg ","} [ParamArg] ")"
+	"->" Type "with" "(" {id ":" RegType ","} [id ":" RegType]")"
+    "on" id ;
+ImplementFunction = "implement" id 
     "{" { Statement ";" } "}" ;
-
-
-
-
 
 (* Spec language *)
 StateExpr = Cmp "?" StateExpr ":" StateExpr
@@ -58,8 +55,11 @@ StateExpr = Cmp "?" StateExpr ":" StateExpr
           ;
 StateDesc = id ":" Expr "=>" StateExpr ;
 StateInitializer = { id ":" literal "," } [id ":" literal] ;
-FADescription = "describe" FnCall "with" "(" StateInitializer ")" "{" {StateDesc ";"} "}" ;
+DescribeFunction = "describe" id
+	"with" "(" StateInitializer ")"
+	"{" { StateDesc ";" } "}" ;
 
 Program = { Function
-            | StateFunction
-            | FADescription };
+            | DeclareStateFunction
+			| ImplementStateFunction
+            | DescribeStateFunction };
