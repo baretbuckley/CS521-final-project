@@ -8,6 +8,7 @@ mod ast;
 const UNIT_TYPE_NAME: &CStr =  c"VerylogUnit";
 const TYPE_TYPE_NAME: &CStr =  c"VerylogType";
 const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
+const STATEEXPR_TYPE_NAME: &CStr =  c"VerylogStateExpr";
 
 struct Unit {
     decl: FunctionDecl,
@@ -16,12 +17,12 @@ struct Unit {
     desc: Vec<StateDesc>
 }
 
-fn check_unit(lua: &LuaState) -> &Unit {
-	unsafe { lua.check_full_userdata::<Unit>(1, UNIT_TYPE_NAME) }
+fn check_unit(lua: &LuaState, i: i32) -> &Unit {
+	unsafe { lua.check_full_userdata::<Unit>(i, UNIT_TYPE_NAME) }
 }
 
-fn check_unit_mut(lua: &mut LuaState) -> &mut Unit {
-	unsafe { lua.check_full_userdata::<Unit>(1, UNIT_TYPE_NAME) }
+fn check_unit_mut(lua: &mut LuaState, i: i32) -> &mut Unit {
+	unsafe { lua.check_full_userdata::<Unit>(i, UNIT_TYPE_NAME) }
 }
 
 extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
@@ -97,14 +98,14 @@ extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
-fn check_expr(lua: &LuaState) -> &Expr<Term> {
-	unsafe { lua.check_full_userdata::<Expr<Term>>(1, EXPR_TYPE_NAME) }
+fn check_expr(lua: &LuaState, i: i32) -> &Expr<Term> {
+	unsafe { lua.check_full_userdata::<Expr<Term>>(i, EXPR_TYPE_NAME) }
 }
 
 extern "C-unwind" fn create_expr_binary(mut lua: LuaState) -> AmountReturned {
-    let lhs = check_expr(&lua);
+    let lhs = check_expr(&lua, 1);
     let op = lua.check_string(2);
-    let rhs = check_expr(&lua);
+    let rhs = check_expr(&lua, 2);
 
     let bin_op = match op {
         "Add" => BinaryOp::Add,
@@ -155,6 +156,69 @@ extern "C-unwind" fn create_expr_ident(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
+fn check_stateexpr(lua: &LuaState, i: i32) -> &StateExpr {
+	unsafe { lua.check_full_userdata::<StateExpr>(i, STATEEXPR_TYPE_NAME) }
+}
+
+extern "C-unwind" fn create_stateexpr_ident(mut lua: LuaState) -> AmountReturned {
+    let exp = StateExpr::State(Ident::new(lua.check_string(1)));
+
+    lua.new_full_userdata::<StateExpr>(exp);
+
+	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_stateexpr_any(mut lua: LuaState) -> AmountReturned {
+    let exp = StateExpr::Any;
+
+    lua.new_full_userdata::<StateExpr>(exp);
+
+	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_stateexpr_optional(mut lua: LuaState) -> AmountReturned {
+    let lhs = check_stateexpr(&lua, 1);
+    let rhs = check_stateexpr(&lua, 2);
+
+    let exp = StateExpr::Optional(Box::new(lhs.clone()), Box::new(rhs.clone()));
+
+    lua.new_full_userdata::<StateExpr>(exp);
+
+	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_stateexpr_ternary(mut lua: LuaState) -> AmountReturned {
+//    let cmp = check_expr(&lua, 1);
+//    let lhs = check_stateexpr(&lua, 2);
+//    let rhs = check_stateexpr(&lua, 3);
+//
+//    let exp = StateExpr::Ternary(cmp, Box::new(lhs.clone()), Box::new(rhs.clone()));
+//
+//    lua.new_full_userdata::<StateExpr>(exp);
+
+	if lua.new_userdata_metatable(STATEEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<StateExpr>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
 extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
@@ -192,7 +256,7 @@ extern "C-unwind" fn create_expr(mut lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
-    let unit = check_unit_mut(&mut lua);
+    let unit = check_unit_mut(&mut lua, 1);
 
 //    StateDesc {
 //        name: Ident,
@@ -204,7 +268,7 @@ extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
 }
 
 extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
-    let unit = check_unit_mut(&mut lua);
+    let unit = check_unit_mut(&mut lua, 1);
     println!("[rust] verifying unit {}", unit.decl.name.name);
 
     let elem = Element::StatefulFunction(
@@ -218,16 +282,24 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
 
 #[unsafe(no_mangle)]
 extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
+    // This defines the API to the verifier
     lua.return_module(reg![
         declare_unit,
+        verify_unit,
+        // types
         create_type_reg,
         create_type_wire,
+        // expressions
         create_expr_literal,
         create_expr_constant,
         create_expr_ident,
         create_expr_binary,
+        // state expressions
+        create_stateexpr_ident,
+        create_stateexpr_optional,
+        create_stateexpr_any,
         register_transition,
-        register_assign,
-        verify_unit
+        // implementation
+        register_assign
     ])
 }

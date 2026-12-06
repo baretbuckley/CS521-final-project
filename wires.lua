@@ -249,6 +249,8 @@ local function state_expr_parser(unit, state)
       chunk(state_expr_parser(unit.lhs, state), lhs)
       chunk(state_expr_parser(unit.rhs, state), rhs)
 
+      unit.node = 
+
       print(inspect(unit))
 
       print('meowmeowmeow')
@@ -256,14 +258,22 @@ local function state_expr_parser(unit, state)
     end,
     -- StateExpr "|" StateExpr  (optional)
     [mk(GR.glob, '|', GR.blob, '$')] = |lhs, rhs| -> do
+      unit.lhs, unit.rhs = {}, {}
+
+      chunk(state_expr_parser(unit.lhs, state), lhs)
+      chunk(state_expr_parser(unit.rhs, state), rhs)
+
+      unit.node = verylog.create_stateexpr_optional(unit.lhs.node, unit.rhs.node)
       return true
     end,
     -- "Any" | id   (any or id)
     [mk(GR.ident, '$')] = ident -> do
       if ident == 'Any' then
+        unit.any = true
+        unit.node = verylog.create_stateexpr_any()
       else
         unit.ref = ident
-        --unit.node = 
+        unit.node = verylog.create_stateexpr_ident(unit.ref)
       end
 
       return true
