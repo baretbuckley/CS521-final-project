@@ -2,12 +2,14 @@ use crate::ast::{Element, StateDesc, Ident, Type};
 use super::ndfa::{NDFA, Transition};
 use super::{Automata, StateID};
 use std::collections::HashMap;
+use crate::bitvec::BitVec;
 
-fn size_of(typ: Type) -> usize {
+fn size_of(typ: &Type) -> usize {
     match typ {
         Type::Clock => panic!("Clock not implemented bozo"),
         Type::Wire => 1,
         Type::Bus(r, l) => (l - r + 1) as usize,
+        Type::Constant => panic!("dont call size on constant, wth"),
     }
 }
 
@@ -19,7 +21,7 @@ pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
         let mut transitions = Vec::new();
 
         let size_all_params =
-            param_info.iter().fold(0, |acc, pair| acc + size_of(pair.1));
+            param_info.iter().fold(0, |acc, pair| acc + size_of(&pair.1));
 
         for rule in rules {
             let StateDesc{
@@ -34,7 +36,7 @@ pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
             let in_state = states.get(&name).unwrap();
             
             for _ in [0..size_all_params] {
-                
+
             }
 
             panic!()

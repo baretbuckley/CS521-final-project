@@ -8,12 +8,13 @@ pub fn run_automata<C: Eq, O: Eq>(automata: &impl Automata<C, O>, string: impl I
     for c in string {
         for transition in automata.get_transitions(state) {
             if transition.0 == c {
-                state = transition.1.into_iter().next().unwrap();
+                state = transition.2.into_iter().next().unwrap();
             }
         }
     }
 
-    automata.state_output(state, automata.get_transitions(state).next().unwrap().0)
+    //automata.state_output(state, automata.get_transitions(state).next().unwrap().0)
+    todo!("fix output getting to use get transitions")
 }
 
 
