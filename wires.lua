@@ -210,7 +210,7 @@ local declaration_parser = {
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      local checker = verylog.create_unit(name)
+      local checker = verylog.declare_unit(name)
       units[name] = { args=args, rettp=rettp, state=state, checker=checker }
 
       return true
@@ -250,21 +250,7 @@ local declaration_parser = {
 
 chunk(declaration_parser, src)
 
+-- Then verify all modules
 for nm, mod in pairs(units) do
-  print('=== unit', nm)
-
---  for arg, tp in pairs(mod.args) do
---    verylog.register_arg(checker, 123)
---  end
---
---  for iarg, tp in pairs(mod.state) do
---  end
---
---  if mod.impl then
---    for to, from in pairs(mod.impl.seq_assignments) do
---      verylog.register_assign(checker, 123)
---    end
---  end
-
-  --verylog.verify_unit()
+  verylog.verify_unit(mod.checker)
 end

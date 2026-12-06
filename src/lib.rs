@@ -1,11 +1,18 @@
 use low_luajit::{AmountReturned, LuaState, reg};
-use crate::ast::Unit;
+use crate::ast::{Element, FunctionDecl, Statement, StateDesc, Ident, Type};
 use std::ffi::CStr;
 
 mod automata;
 mod ast;
 
 const UNIT_TYPE_NAME: &CStr =  c"VerylogUnit";
+
+struct Unit {
+    decl: FunctionDecl,
+    state: Vec<(Ident,Type)>,
+    statements: Vec<Statement>,
+    desc: Vec<StateDesc>
+}
 
 fn check_unit(lua: &LuaState) -> &Unit {
 	unsafe { lua.check_full_userdata::<Unit>(1, UNIT_TYPE_NAME) }
@@ -15,24 +22,25 @@ fn check_unit_mut(lua: &mut LuaState) -> &mut Unit {
 	unsafe { lua.check_full_userdata::<Unit>(1, UNIT_TYPE_NAME) }
 }
 
-extern "C-unwind" fn create_unit(mut lua: LuaState) -> AmountReturned {
-    let mut vmod = Unit {
-        name: String::from(lua.check_string(1)),
-        elem: Element{
-            
-        }
+extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
+    let mut params: Vec<(Ident, Type)> = Vec::new();
+    let name = Ident { name: String::from(lua.check_string(1)) };
+
+    let mut unit = Unit{
+        decl: FunctionDecl { name: name, params: params, ret_type: Type::Wire },
+        state: Vec::new(),
+        statements: Vec::new(),
+        desc: Vec::new()
     };
 
-    lua.new_full_userdata::<Unit>(vmod);
+    lua.new_full_userdata::<Unit>(unit);
 
-//	if lua.new_userdata_metatable(NUM_VECTOR_TYPE_NAME) {
-//		unsafe { lua.set_drop_gc_metamethod::<Unit>(); }
-//		lua.push_cfunction(to_string);
-//		lua.set_field(-2, c"__tostring");
-//	}
-//	lua.set_metatable(-2);
+	if lua.new_userdata_metatable(UNIT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Unit>(); }
+	}
+	lua.set_metatable(-2);
 
-    println!("[rust] created a new unit");
+    println!("[rust] declared a new unit");
 
 	lua.return_any(1)
 }
@@ -49,17 +57,15 @@ extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
 	lua.return_nil()
 }
 
-extern "C-unwind" fn verify_unit(lua: LuaState) -> AmountReturned {
-    let number = lua.check_integer(1);
+extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
+    let unit = check_unit_mut(&mut lua);
 
-    println!("[rust] verifying unit {}", number);
+    println!("[rust] verifying unit {}", unit.decl.name.name);
 
-	lua.return_nil()
+	lua.return_none()
 }
 
 #[unsafe(no_mangle)]
 extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
-	println!("Hello from Rust!");
-
-    lua.return_module(reg![create_unit, register_arg, register_assign, verify_unit])
+    lua.return_module(reg![declare_unit, register_arg, register_assign, verify_unit])
 }
