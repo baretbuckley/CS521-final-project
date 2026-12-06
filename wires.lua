@@ -2,9 +2,9 @@
 
 package.cpath = "target/debug/lib?.so;" .. package.cpath
 
-local verylog = require('verylog')
+local verylog = require 'verylog'
+local inspect = require 'inspect'
 
-local ffi = require 'ffi'
 local src = io.open(arg[1], 'r'):read('*all'):gsub('//.-\n', '')
 local err = s -> io.stderr:write(s)
 
@@ -107,7 +107,7 @@ local function expr_parser(expr, scope)
       expr.binop = op
       expr.lhs = lexp
       expr.rhs = rexp
-      expr.node = verylog.create_expr_binary(lexp.node, rexp.node)
+      expr.node = verylog.create_expr_binary(lexp.node, expr.binop, rexp.node)
     end
 
     return true
@@ -239,6 +239,38 @@ local implementation_parser = impl -> {
   end
 }
 
+local function state_expr_parser(unit, state)
+  return {
+    -- Cmp "?" StateExpr ":" StateExpr
+    [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
+      unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
+
+      chunk(expr_parser(unit.cmp, state), cmp)
+      chunk(state_expr_parser(unit.lhs, state), lhs)
+      chunk(state_expr_parser(unit.rhs, state), rhs)
+
+      print(inspect(unit))
+
+      print('meowmeowmeow')
+      return true
+    end,
+    -- StateExpr "|" StateExpr  (optional)
+    [mk(GR.glob, '|', GR.blob, '$')] = |lhs, rhs| -> do
+      return true
+    end,
+    -- "Any" | id   (any or id)
+    [mk(GR.ident, '$')] = ident -> do
+      if ident == 'Any' then
+      else
+        unit.ref = ident
+        --unit.node = 
+      end
+
+      return true
+    end,
+  }
+end
+
 local state_desc_parser = unit -> {
   -- id ":" Expr "=>" StateExpr ;
   [mk(GR.ident, ':', GR.glob, '=>', GR.glob, ';')] = |id, expr, state_expr| -> do
@@ -247,9 +279,11 @@ local state_desc_parser = unit -> {
 
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
     chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
-    chunk(expr_parser(tfns.state_expr, unit.args), state_expr)
+    chunk(state_expr_parser(tfns.state_expr, unit.args), state_expr)
     print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
+    --assert(tfns.expr.node)
+    --assert(tfns.state_expr.node)
     
     --verylog.register_transition(unit.verifier, )
 

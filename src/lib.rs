@@ -97,6 +97,36 @@ extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
+fn check_expr(lua: &LuaState) -> &Expr<Term> {
+	unsafe { lua.check_full_userdata::<Expr<Term>>(1, EXPR_TYPE_NAME) }
+}
+
+extern "C-unwind" fn create_expr_binary(mut lua: LuaState) -> AmountReturned {
+    let lhs = check_expr(&lua);
+    let op = lua.check_string(2);
+    let rhs = check_expr(&lua);
+
+    let bin_op = match op {
+        "Add" => BinaryOp::Add,
+        "Sub" => BinaryOp::Sub,
+        "BitAnd" => BinaryOp::BitAnd,
+        "BitOr" => BinaryOp::BitOr,
+        "BitXor" => BinaryOp::BitXor,
+        _ => BinaryOp::Add // fixme
+    };
+
+    let exp = Expr::<Term>::Binary(Box::new(lhs.clone()), bin_op, Box::new(rhs.clone()));
+
+    lua.new_full_userdata::<Expr<Term>>(exp);
+
+	if lua.new_userdata_metatable(EXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Expr<Term>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
 extern "C-unwind" fn create_expr_constant(mut lua: LuaState) -> AmountReturned {
     let v = lua.check_integer(1);
     let exp = Expr::<Term>::Term(ast::Term::Literal(Literal{tp: Type::Constant, v: v as u32}));
@@ -195,6 +225,7 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_expr_literal,
         create_expr_constant,
         create_expr_ident,
+        create_expr_binary,
         register_transition,
         register_assign,
         verify_unit
