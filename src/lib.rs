@@ -3,7 +3,7 @@ use low_luajit::{AmountReturned, LuaState, reg};
 use crate::ast::*;
 use std::ffi::CStr;
 
-//mod automata;
+mod automata;
 mod ast;
 mod bitvec;
 

@@ -3,7 +3,7 @@ use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
 mod ndfa;
-mod auto_function;
+//mod auto_function;
 mod generate;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -84,7 +84,7 @@ impl<'a, const I: usize> Iterator for BaseAutoIter<'a, I> {
         if self.cond_idx as usize == I {
             None 
         } else {
-            let ret = (self.cond_idx, self.aut.acceptance[state.0 as usize], [self.aut.transitions
+            let ret = (self.cond_idx, self.aut.acceptance[self.state_idx as usize], [self.aut.transitions
                 [self.state_idx as usize][self.cond_idx as usize]]);
             self.cond_idx += 1;
             Some(ret)
@@ -98,7 +98,7 @@ impl< const INPUT_SPACE: usize> Automata<u32, bool> for BasicAutomata<INPUT_SPAC
     }
 
     fn get_transitions<'a>(&'a self, from: StateID)
-        -> impl Iterator<Item=(u32, impl IntoIterator<Item=StateID>)>
+        -> impl Iterator<Item=(u32, bool, impl IntoIterator<Item=StateID>)>
     {
         if from.0 as usize >= self.transitions.len() {
             panic!("Invalid StateID received (out of bounds for state vec)")

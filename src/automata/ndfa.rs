@@ -26,7 +26,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
     }
 
     fn get_transitions<'a>(&'a self, from: StateID)
-        -> impl Iterator<Item=(I, impl IntoIterator<Item=StateID>)>
+        -> impl Iterator<Item=(I, O, impl IntoIterator<Item=StateID>)>
     {
         NDFAIterator{ ndfa: self, state: from, index: 0 }
     }
@@ -42,16 +42,6 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
             Some(SmallVec::<[StateID; 4]>::from_vec(good_trs))
         }
     }
-
-    fn state_output(&self, state: StateID, input: I) -> O {
-        let trans = self.transitions.iter()
-            .filter(|tr| tr.from == state && tr.on == input).collect::<Vec<_>>();
-        if trans.is_empty() {
-            panic!("bad state, input pair")
-        } else {
-            trans[0].output
-        }
-    }
 }
 
 impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
@@ -65,15 +55,15 @@ impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
     }
 }
 
-impl<'a, I: Eq + Hash + Clone, O: Eq> Iterator for NDFAIterator<'a, I, O> {
-    type Item = (I, Vec<StateID>);
+impl<'a, I: Eq + Hash + Clone, O: Eq + Copy> Iterator for NDFAIterator<'a, I, O> {
+    type Item = (I, O, Vec<StateID>);
     
     fn next(&mut self) -> Option<Self::Item> {
         let filtered = self.ndfa.transitions.iter()
             .filter(|tr| tr.from == self.state).collect::<Vec<_>>();
         let grouped = group_by(filtered, |tr| tr.on.clone());
         let out = grouped.iter()
-            .map(|pair| (pair.0.clone(), pair.1.iter().map(|tr| tr.to).collect::<Vec<_>>()))
+            .map(|pair| (pair.0.clone(), pair.1[0].output, pair.1.iter().map(|tr| tr.to).collect::<Vec<_>>()))
             .nth(self.index);
         self.index += 1;
         out
