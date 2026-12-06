@@ -42,7 +42,7 @@ end
 local clean = s -> s:match('%s*(.*)%s*')
 
 ---- verifier state ----
-local modules = {}
+local units = {}
 
 ---- language grammar rules ----
 local mk = |...| -> '^%s*'..table.concat({...}, '%s*')
@@ -132,7 +132,7 @@ local function expr_parser(expr, scope)
     end,
     [mk(GR.ident)..'%s*$'] = ident -> do
       assert(scope[ident], 'Unknown identifier: '..ident)
-      expr.ref = scope[ident]
+      expr.ref = ident
       return true
     end,
   }
@@ -189,9 +189,11 @@ local state_desc_parser = mod -> {
     local tfns = {}
 
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
-    chunk(expr_parser(tfns.expr), expr)
-    chunk(expr_parser(tfns.state_expr), state_expr)
-    print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', stateexpr)
+    chunk(expr_parser(tfns.expr, mod.args), expr) -- must be same type as return type
+    chunk(expr_parser(tfns.state_expr, mod.args), state_expr)
+    print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
+
+    --mod.rettp
 
     mod.desc[id] = tfns
     return true
@@ -208,36 +210,38 @@ local declaration_parser = {
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      modules[name] = { args=args, rettp=rettp, state=state }
+      local checker = verylog.create_unit(name)
+      units[name] = { args=args, rettp=rettp, state=state, checker=checker }
+
       return true
     end },
     implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
-      assert(modules[name], fmt('module `%s` must be declared before being implemented', name))
+      assert(units[name], fmt('module `%s` must be declared before being implemented', name))
       print('[implementation]', name)
 
-      modules[name].impl = { seq_assignments = {} }
-      chunk(implementation_parser(modules[name].impl), body:sub(2,-2))
+      units[name].impl = { seq_assignments = {} }
+      chunk(implementation_parser(units[name].impl), body:sub(2,-2))
 
       return true
     end },
     describe = { [mk(GR.ident, 'with', GR.args, GR.body)] =
     |name, init_state, body| -> do -- stateful
-      assert(modules[name], fmt('module `%s` must be declared before being defined', name))
+      assert(units[name], fmt('module `%s` must be declared before being defined', name))
       print('[description]', name)
 
       local init = {}
       chunk(initialization_parser(init), init_state:sub(2,-2)..',')
 
-      modules[name].desc = { transitions = {}, initial_state = init }
-      chunk(state_desc_parser(modules[name]), body:sub(2,-2))
+      units[name].desc = { transitions = {}, initial_state = init }
+      chunk(state_desc_parser(units[name]), body:sub(2,-2))
 
       return true
     end, [mk(GR.ident, GR.body)] = |name, body| -> do -- stateless
-      assert(modules[name], fmt('module `%s` must be declared before being defined', name))
+      assert(units[name], fmt('module `%s` must be declared before being defined', name))
       print('[description]', name)
 
-      modules[name].desc = { transitions = {} }
-      chunk(state_desc_parser(modules[name]), body:sub(2,-2))
+      units[name].desc = { transitions = {} }
+      chunk(state_desc_parser(units[name]), body:sub(2,-2))
 
       return true
     end },
@@ -246,23 +250,21 @@ local declaration_parser = {
 
 chunk(declaration_parser, src)
 
-for nm, mod in pairs(modules) do
-  print('=== module', nm)
+for nm, mod in pairs(units) do
+  print('=== unit', nm)
 
-  local checker = verylog.create_module()
+--  for arg, tp in pairs(mod.args) do
+--    verylog.register_arg(checker, 123)
+--  end
+--
+--  for iarg, tp in pairs(mod.state) do
+--  end
+--
+--  if mod.impl then
+--    for to, from in pairs(mod.impl.seq_assignments) do
+--      verylog.register_assign(checker, 123)
+--    end
+--  end
 
-  for arg, tp in pairs(mod.args) do
-    verylog.register_arg(checker, 123)
-  end
-
-  for iarg, tp in pairs(mod.state) do
-  end
-
-  if mod.impl then
-    for to, from in pairs(mod.impl.seq_assignments) do
-      verylog.register_assign(checker, 123)
-    end
-  end
-
-  verylog.verify_module(checker)
+  --verylog.verify_unit()
 end
