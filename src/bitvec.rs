@@ -40,11 +40,11 @@ impl BitVec {
                 }).1;
     }
 
-    pub fn slice(&self, from: usize, to: usize) -> BitSlice<'_> {
+    pub fn slice<'a>(&'a self, from: usize, to: usize) -> BitSlice<'a> {
         BitSlice::from(&self.contents[from..to])
     }
 
-    pub fn as_slice(&self) -> BitSlice<'_> {
+    pub fn as_slice<'a>(&'a self) -> BitSlice<'a> {
         BitSlice::from(&self.contents)
 
     }
