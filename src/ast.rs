@@ -5,6 +5,12 @@ pub(crate) struct Ident {
     pub(crate) name: String
 }
 
+impl Ident {
+    pub fn new(s: &str) -> Self {
+        Self { name: String::from(s) }
+    }
+}
+
 #[derive(Debug)]
 struct Literal {
 

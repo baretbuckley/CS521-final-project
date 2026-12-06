@@ -24,7 +24,14 @@ fn check_unit_mut(lua: &mut LuaState) -> &mut Unit {
 
 extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
     let mut params: Vec<(Ident, Type)> = Vec::new();
-    let name = Ident { name: String::from(lua.check_string(1)) };
+    let name = Ident::new(lua.check_string(1));
+
+    let idx = 2;
+    lua.push_nil();
+    while lua.next(idx) {
+        params.push((Ident::new(lua.check_string(-2)), Type::Wire));
+        lua.pop(1);
+    }
 
     let mut unit = Unit{
         decl: FunctionDecl { name: name, params: params, ret_type: Type::Wire },

@@ -210,7 +210,7 @@ local declaration_parser = {
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      local checker = verylog.declare_unit(name)
+      local checker = verylog.declare_unit(name, args, rettp)
       units[name] = { args=args, rettp=rettp, state=state, checker=checker }
 
       return true
