@@ -60,6 +60,6 @@ DescribeFunction = "describe" id
 	"{" { StateDesc ";" } "}" ;
 
 Program = { Function
-            | DeclareStateFunction
-			| ImplementStateFunction
-            | DescribeStateFunction };
+          | DeclareStateFunction
+			    | ImplementFunction
+          | DescribeFunction };
