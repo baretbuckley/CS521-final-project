@@ -12,7 +12,6 @@ const TYPE_TYPE_NAME: &CStr =  c"VerylogType";
 const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
 const STATEEXPR_TYPE_NAME: &CStr =  c"VerylogStateExpr";
 const CMPEXPR_TYPE_NAME: &CStr =  c"VerylogCmpExpr";
-const CMPTERM_TYPE_NAME: &CStr =  c"VerylogCmpTerm";
 
 struct Unit {
     decl: FunctionDecl,
@@ -206,47 +205,30 @@ extern "C-unwind" fn create_stateexpr_optional(mut lua: LuaState) -> AmountRetur
 	lua.return_any(1)
 }
 
-fn check_cmpterm(lua: &LuaState, i: i32) -> &CmpTerm<Term> {
-	unsafe { lua.check_full_userdata::<CmpTerm<Term>>(i, CMPTERM_TYPE_NAME) }
-}
-
 fn check_cmpexpr(lua: &LuaState, i: i32) -> &CmpExpr<Term> {
 	unsafe { lua.check_full_userdata::<CmpExpr<Term>>(i, CMPEXPR_TYPE_NAME) }
 }
 
-extern "C-unwind" fn create_cmpterm_true(mut lua: LuaState) -> AmountReturned {
-    let exp = CmpTerm::<Term>::True;
+extern "C-unwind" fn create_cmpexpr_true(mut lua: LuaState) -> AmountReturned {
+    let exp = CmpExpr::<Term>::True;
 
-    lua.new_full_userdata::<CmpTerm<Term>>(exp);
+    lua.new_full_userdata::<CmpExpr<Term>>(exp);
 
-	if lua.new_userdata_metatable(CMPTERM_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<CmpTerm<Term>>(); }
+	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
 	}
 	lua.set_metatable(-2);
         
 	lua.return_any(1)
 }
 
-extern "C-unwind" fn create_cmpterm_false(mut lua: LuaState) -> AmountReturned {
-    let exp = CmpTerm::<Term>::False;
+extern "C-unwind" fn create_cmpexpr_false(mut lua: LuaState) -> AmountReturned {
+    let exp = CmpExpr::<Term>::False;
 
-    lua.new_full_userdata::<CmpTerm<Term>>(exp);
+    lua.new_full_userdata::<CmpExpr<Term>>(exp);
 
-	if lua.new_userdata_metatable(CMPTERM_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<CmpTerm<Term>>(); }
-	}
-	lua.set_metatable(-2);
-
-	lua.return_any(1)
-}
-
-extern "C-unwind" fn create_cmpterm_group(mut lua: LuaState) -> AmountReturned {
-    let expr = check_cmpexpr(&lua, 1);
-
-    lua.new_full_userdata::<CmpTerm<Term>>(CmpTerm::<Term>::Group(Box::new(expr.clone())));
-
-	if lua.new_userdata_metatable(CMPTERM_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<CmpTerm<Term>>(); }
+	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
 	}
 	lua.set_metatable(-2);
 
@@ -281,10 +263,10 @@ extern "C-unwind" fn create_cmpexpr_cmp(mut lua: LuaState) -> AmountReturned {
 }
 
 extern "C-unwind" fn create_cmpexpr_and(mut lua: LuaState) -> AmountReturned {
-    let term = check_cmpterm(&lua, 1);
+    let term = check_cmpexpr(&lua, 1);
     let expr = check_cmpexpr(&lua, 2);
 
-    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::And(term.clone(), Box::new(expr.clone())));
+    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::And(Box::new(term.clone()), Box::new(expr.clone())));
 
 	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
 		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
@@ -295,10 +277,10 @@ extern "C-unwind" fn create_cmpexpr_and(mut lua: LuaState) -> AmountReturned {
 }
 
 extern "C-unwind" fn create_cmpexpr_or(mut lua: LuaState) -> AmountReturned {
-    let term = check_cmpterm(&lua, 1);
+    let term = check_cmpexpr(&lua, 1);
     let expr = check_cmpexpr(&lua, 2);
 
-    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Or(term.clone(), Box::new(expr.clone())));
+    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Or(Box::new(term.clone()), Box::new(expr.clone())));
 
 	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
 		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
@@ -309,22 +291,9 @@ extern "C-unwind" fn create_cmpexpr_or(mut lua: LuaState) -> AmountReturned {
 }
 
 extern "C-unwind" fn create_cmpexpr_not(mut lua: LuaState) -> AmountReturned {
-    let term = check_cmpterm(&lua, 1);
+    let term = check_cmpexpr(&lua, 1);
 
-    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Not(term.clone()));
-
-	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
-	}
-	lua.set_metatable(-2);
-
-	lua.return_any(1)
-}
-
-extern "C-unwind" fn create_cmpexpr_term(mut lua: LuaState) -> AmountReturned {
-    let term = check_cmpterm(&lua, 1);
-
-    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Term(term.clone()));
+    lua.new_full_userdata::<CmpExpr<Term>>(CmpExpr::<Term>::Not(Box::new(term.clone())));
 
 	if lua.new_userdata_metatable(CMPEXPR_TYPE_NAME) {
 		unsafe { lua.set_drop_gc_metamethod::<CmpExpr<Term>>(); }
@@ -397,14 +366,12 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_type_reg,
         create_type_wire,
         // cmp expressions
-        create_cmpterm_true,
-        create_cmpterm_false,
-        create_cmpterm_group,
+        create_cmpexpr_true,
+        create_cmpexpr_false,
         create_cmpexpr_cmp,
         create_cmpexpr_and,
         create_cmpexpr_or,
         create_cmpexpr_not,
-        create_cmpexpr_term,
         // binary expressions
         create_expr_literal,
         create_expr_constant,

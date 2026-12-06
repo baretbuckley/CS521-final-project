@@ -56,16 +56,7 @@ pub(crate) enum StateExpr {
 }
 
 
-// Compare Expressions
-
-// CmpExpr = Expr CmpOp Expr 
-//         | CmpTerm && CmpTerm 
-//         | CmpTerm || Cmpterm
-//         | !CmpTerm
-//         | CmpTerm
-//         ;
-// CmpOp = < | <= | > | >= | == | != ;
-// CmpTerm = true | false | ( CmpExpr )
+// Comparison Expressions
 
 #[derive(Debug, Clone)]
 pub(crate) enum CompareOp {
@@ -78,19 +69,13 @@ pub(crate) enum CompareOp {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum CmpTerm<T> {
-    True,
-    False,
-    Group(Box<CmpExpr<T>>)
-}
-
-#[derive(Debug, Clone)]
 pub(crate) enum CmpExpr<T> {
     CmpOp(Expr<T>, CompareOp, Expr<T>),
-    And(CmpTerm<T>, Box<CmpExpr<T>>),
-    Or(CmpTerm<T>, Box<CmpExpr<T>>),
-    Not(CmpTerm<T>),
-    Term(CmpTerm<T>)
+    And(Box<CmpExpr<T>>, Box<CmpExpr<T>>),
+    Or(Box<CmpExpr<T>>, Box<CmpExpr<T>>),
+    Not(Box<CmpExpr<T>>),
+    True,
+    False,
 }
 
 // Expressions

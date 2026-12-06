@@ -83,13 +83,12 @@ local arguments_parser = args -> {
 local function ordered_parse(ctx, s, i)
   if ctx==true then return true, i end
   if ctx==nil then parse_err(ctx, s, i) end
-  local cur = {e=i}
   for i, info in pairs(ctx) do
     local b, e = s:find(info[1], i)
-    if b and e > cur.e then cur = {b=b, p=info[1], tfn=info, e=e} end
+    if b then
+      return parse_ordered(info[2](s:match(info[1], i)), s, e+1)
+    end
   end
-  if cur.e == i then return end
-  return parse_ordered(cur.tfn(s:match(cur.p, i)), s, cur.e+1)
 end
 
 local function ordered_chunk(parser, src)
@@ -101,30 +100,6 @@ local function ordered_chunk(parser, src)
 end
 
 function cmp_parser(expr, scope)
-  local cmpterm_parser = term -> {
-    -- CmpTerm = "true" | "false" ;
-    [mk('true','$')] = || -> do
-      term.v = true
-      term.node = verylog.create_cmpterm_true()
-
-      return true
-    end,
-    [mk('false','$')] = || -> do
-      term.v = false
-      term.node = verylog.create_cmpterm_false()
-
-      return true
-    end,
-    -- "("Cmp")"
-    [mk(GR.args,'$')] = cmp -> do
-      term.expr = {}
-      chunk(cmp_parser(term.expr, scope), cmp:sub(2,-2))
-
-      assert(term.expr.node)
-      term.node = verylog.create_cmpterm_group(term.expr.node)
-    end,
-  }
-
   local carry_com = |eval, op| -> |l, r| -> do
     local lexp, rexp = {}, {}
     chunk(expr_parser(lexp, scope), l)
@@ -144,36 +119,49 @@ function cmp_parser(expr, scope)
   end
 
   return {
-  -- CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
-    [mk(GR.glob, '<',  GR.blob)] = carry_com(|l, r| -> l <  r, 'LT'),
-    [mk(GR.glob, '<=', GR.blob)] = carry_com(|l, r| -> l <= r, 'LTE'),
-    [mk(GR.glob, '>',  GR.blob)] = carry_com(|l, r| -> l >  r, 'GT'),
-    [mk(GR.glob, '>=', GR.blob)] = carry_com(|l, r| -> l >= r, 'GTE'),
-    [mk(GR.glob, '==', GR.blob)] = carry_com(|l, r| -> l == r, 'EQ'),
-    [mk(GR.glob, '!=', GR.blob)] = carry_com(|l, r| -> l ~= r, 'NEQ'),
     -- LogicalOp = "&&" | "||" ;
-    [mk(GR.glob, '&&', GR.blob)] = |lhs, rhs| -> do
+    {mk(GR.glob, '&&', GR.blob), |lhs, rhs| -> do
       expr.lterm, expr.rexp = {}, {}
-      chunk(cmpterm_parser(expr.lterm), l)
-      chunk(expr_parser(expr.rexp), r)
+      chunk(cmp_parser(expr.lterm), l)
+      chunk(cmp_parser(expr.rexp), r)
 
       expr.node = verylog.create_cmpexpr_and(expr.lterm.node, expr.rexp.node)
 
       return true
-    end,
-    [mk(GR.glob, '||', GR.blob)] = |lhs, rhs| -> do
+    end},
+    {mk(GR.glob, '||', GR.blob), |lhs, rhs| -> do
       return true
-    end,
-    [mk('!', GR.blob)] = neg -> do
+    end},
+    -- CmpOp = "<" | ">" | "<=" | ">=" | "==" | "!=" ;
+    {mk(GR.glob, '<',  GR.blob), carry_com(|l, r| -> l <  r, 'LT' )},
+    {mk(GR.glob, '<=', GR.blob), carry_com(|l, r| -> l <= r, 'LTE')},
+    {mk(GR.glob, '>',  GR.blob), carry_com(|l, r| -> l >  r, 'GT' )},
+    {mk(GR.glob, '>=', GR.blob), carry_com(|l, r| -> l >= r, 'GTE')},
+    {mk(GR.glob, '==', GR.blob), carry_com(|l, r| -> l == r, 'EQ' )},
+    {mk(GR.glob, '!=', GR.blob), carry_com(|l, r| -> l ~= r, 'NEQ')},
+    {mk('!', GR.blob), neg -> do
       return true
-    end,
-    [mk(GR.args,'$')] = cmp -> do
+    end},
+    -- CmpTerm = "true" | "false" ;
+    {mk('true','$'), || -> do
+      term.v = true
+      term.node = verylog.create_cmpterm_true()
+
+      return true
+    end},
+    {mk('false','$'), || -> do
+      term.v = false
+      term.node = verylog.create_cmpterm_false()
+
+      return true
+    end},
+    -- "("Cmp")"
+    {mk(GR.args,'$'), cmp -> do
       expr.term = {}
       chunk(cmp_parser(expr.term, scope), cmp:sub(2,-2))
 
-      assert(expr.term.node)
       expr.node = verylog.create_cmpexpr_term(expr.term.node)
-    end,
+    end},
   }
 end
 
@@ -321,7 +309,7 @@ local function state_expr_parser(unit, state)
     [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
       unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
 
---      chunk(cmp_parser(unit.cmp, state), cmp)
+      ordered_chunk(cmp_parser(unit.cmp, state), cmp)
 --      chunk(state_expr_parser(unit.lhs, state), lhs)
 --      chunk(state_expr_parser(unit.rhs, state), rhs)
 --
