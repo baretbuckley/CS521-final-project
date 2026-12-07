@@ -3,7 +3,7 @@ use smallvec::{SmallVec, smallvec};
 
 mod automata_runner;
 mod ndfa;
-mod auto_function;
+pub mod auto_function;
 mod generate;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+use std::iter;
 use std::ops::{Index, IndexMut};
 use std::convert::{From, Into};
 
@@ -20,6 +21,13 @@ impl IndexMut<usize> for BitVec {
 }
 
 impl BitVec {
+
+    pub fn new_with_size(size: usize) -> Self {
+        let mut contents = Vec::with_capacity(size);
+        contents.extend(iter::repeat(false).take(size));
+        BitVec{ contents }
+    }
+
     pub fn add_one(&mut self) -> bool {
         self.contents = self.contents.iter()
             .fold(
@@ -70,6 +78,15 @@ impl BitVec {
 
     pub fn is_zero(&self) -> bool {
         self.contents.iter().fold(true, |acc, cur| acc && !cur)
+    }
+    
+    pub fn copy_from_u64(&mut self, val: u64) {
+        let mut v = val;
+        let mut last_bit = 64;
+        for i in 0..(std::cmp::max(64, self.contents.len())) {
+            self.contents[i] = (v & 1_u64 != 0);
+            v >>= 1;
+        }
     }
 
     pub fn new_from_range(&self, start: usize, length: usize) -> BitVec {

@@ -11,7 +11,7 @@ pub fn get_msb(n: u32) -> u32 {
     return pos;
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum State {
     Wire(u32), // state[idx]
     Bus(u32,u32,u32), // (from,to,offset) located at state[from..to] with bus range(offset,to-from)
@@ -21,7 +21,7 @@ enum VarAssign {
     Local(State),
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub(crate) enum VarRef {
     State(State),
     Local(u32),
@@ -30,7 +30,7 @@ pub(crate) enum VarRef {
     LitBus(Value)
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub(crate) struct Value {
     pub(crate) val: u64,
     // From and Two of type, not in val data
@@ -150,11 +150,12 @@ impl Ord for Value {
 }
 
 
+#[derive(Debug)]
 pub struct Function {
-    pub(crate) params: Vec<usize>, // manually holding as vec to allow iteration
-    pub(crate) state_size: usize,
-    pub(crate) temp_size: usize,
-    pub(crate) init_state: Option<usize>,
+    pub(crate) param_size: u32,
+    pub(crate) state_size: u32,
+    pub(crate) temp_size: u32,
+    pub(crate) init_state: Option<u64>,
     // state: bv::BitVec,
     // temp: bv::BitVec,
     // next_state: bv::BitVec,
@@ -207,9 +208,10 @@ impl Function {
                 panic!("oh... we don't support clock types as variables yet...");
                 unreachable!()
             },
-            Type::Bus(from, to) => {
+            Type::Bus(to, from) => {
+                println!("Making wire from {} to {}.", *from, *to);
                 let start: u32 = *state_size;
-                *state_size += to-from;
+                *state_size += to-from+1;
                 State::Bus(start, *state_size-1, *from)
             },
             Type::Constant => panic!("WOAH! a constant ain't sized, now how'd you expect it to be state!?"),
@@ -246,7 +248,7 @@ impl Function {
                     Type::Constant => VarRef::LitBus(Value::new_from(0, get_msb(literal.v), literal.v as u64)),
                     Type::Wire => VarRef::LitWire(literal.v != 0),
                     Type::Clock => VarRef::LitWire(literal.v != 0),
-                    Type::Bus(from, to) => VarRef::LitBus(Value::new_from(from, to, literal.v as u64)),
+                    Type::Bus(to, from) => VarRef::LitBus(Value::new_from(from, to, literal.v as u64)),
                 }
             },
             Term::Ident(ident) => {
@@ -288,10 +290,11 @@ impl Function {
         }
     }
 
-    fn process_stmts<'a>(
+    fn process_stmts(
         mut stmts_iter: impl Iterator<Item=Statement>,
         ident_map: &mut HashMap<Ident, VarRef>,
         locals: &mut Vec<(State, Expr<VarRef>)>,
+        active_ret: PartialReturn,
         state_assigns: &mut Vec<(State, Expr<VarRef>)>,
         temp_size: &mut u32,
     ) -> PartialReturn {
@@ -338,7 +341,7 @@ impl Function {
                 let state_gate = state_assigns.iter().find(|(state, _)| *state == reg_state);
                 match state_gate {
                     Some(_) => {
-                        panic!("Woah, don't you know how sequential logic works? You can't be assigning \"{:?}\"multiple times (only one driver behind a wire).", ident)
+                        panic!("Woah, don't you know how sequential logic works? You can't be assigning \"{:?}\"multiple times (only one driver per wire).", ident)
                     }
                     None => {
                         let new_expr = Self::process_expr(expr, ident_map);
@@ -352,9 +355,9 @@ impl Function {
                 let mut if_state_assigns = Vec::new();
                 let mut else_state_assigns = Vec::new();
                 let mut ret_expr = PartialReturn::None;
-                let if_ret = Self::process_stmts(if_stmts.into_iter(), ident_map, locals, &mut if_state_assigns, temp_size);
+                let if_ret = Self::process_stmts(if_stmts.into_iter(), ident_map, locals, PartialReturn::None, &mut if_state_assigns, temp_size);
                 if let Some(else_st) = else_stmts {
-                    let else_ret = Self::process_stmts(else_st.into_iter(), ident_map, locals, &mut else_state_assigns, temp_size);
+                    let else_ret = Self::process_stmts(else_st.into_iter(), ident_map, locals, PartialReturn::None, &mut else_state_assigns, temp_size);
                     match (&if_ret, &else_ret) {
                         (PartialReturn::Full(if_expr), PartialReturn::Full(else_expr)) => {
                             ret_expr = PartialReturn::Full(Expr::Ternary(Box::new(cmp_expr.clone()), Box::new(if_expr.clone()), Box::new(else_expr.clone())));
@@ -415,24 +418,26 @@ impl Function {
                         state_assigns.push((state, merged_expr));
                     }
                 }
+                return Self::process_stmts(stmts_iter, ident_map, locals, ret_expr, state_assigns, temp_size);
             },
             Statement::Return(expr) => {
-                return PartialReturn::Full(Self::process_expr(expr, ident_map));
+                return PartialReturn::Full(fill_partial_return(active_ret, Self::process_expr(expr, ident_map)));
             },
         }
-        Self::process_stmts(stmts_iter, ident_map, locals, state_assigns, temp_size)
+        Self::process_stmts(stmts_iter, ident_map, locals, active_ret, state_assigns, temp_size)
     }
 
     pub fn from_function(decl: FunctionDecl, state: Vec<(Ident, Type)>, stmts: Vec<Statement>) -> Self {
+        let mut param_size = 0;
         let mut state_size = 0;
         let mut temp_size = 0;
         let mut ident_map: HashMap<Ident, VarRef> = HashMap::new();
         let mut locals: Vec<(State, Expr<VarRef>)> = Vec::new();
         let mut state_assigns: Vec<(State, Expr<VarRef>)> = Vec::new();
 
-        for (param_ident, param_type) in decl.params.iter() {
-            let param_state = Self::make_state(param_type, &mut state_size);
-            ident_map.insert(param_ident.clone(), VarRef::Param(param_state));
+        for (param_ident, param_type) in decl.params {
+            let param_state = Self::make_state(&param_type, &mut param_size);
+            ident_map.insert(param_ident, VarRef::Param(param_state));
         }
 
         for (state_ident, state_type) in state.iter() {
@@ -440,16 +445,16 @@ impl Function {
             ident_map.insert(state_ident.clone(), VarRef::State(state_state));
         }
 
-        let partial_return = Self::process_stmts(stmts.into_iter(), &mut ident_map, &mut locals, &mut state_assigns, &mut temp_size);
+        let partial_return = Self::process_stmts(stmts.into_iter(), &mut ident_map, &mut locals, PartialReturn::None, &mut state_assigns, &mut temp_size);
         let return_expr = match partial_return {
             PartialReturn::Full(expr) => expr,
             _ => panic!("I think you might be missing a return there buster."),
         };
 
         Function {
-            params: decl.params.iter().map(|(_, _)| 1).collect(),
-            state_size: state_size as usize,
-            temp_size: temp_size as usize,
+            param_size: param_size,
+            state_size: state_size,
+            temp_size: temp_size,
             init_state: None,
             assignments: locals,
             state_assign: state_assigns,

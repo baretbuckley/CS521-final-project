@@ -49,7 +49,6 @@ fn evaluate_term(
     param_state: bv::BitSlice,
     cur_state: bv::BitSlice, 
     temp_space: &mut bv::BitVec, 
-    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> Value {
     match term {
@@ -61,7 +60,7 @@ fn evaluate_term(
                 grab_value(&fun.assignments[*i as usize].0, temp_space.as_slice())
             } else {
                 temp_cached[*i as usize] = true;
-                let val = evaluate_expr(fun, &fun.assignments[*i as usize].1, param_state, cur_state, temp_space, next_state, temp_cached);
+                let val = evaluate_expr(fun, &fun.assignments[*i as usize].1, param_state, cur_state, temp_space, temp_cached);
                 store_value(&val, &fun.assignments[*i as usize].0, temp_space);
                 val
             }
@@ -74,36 +73,18 @@ fn evaluate_term(
     }
 }
 
-// fn evaluate_cmp_term(
-//     fun: &Function,
-//     term: &CmpTerm<VarRef>,
-//     param_state: &bv::BitSlice,
-//     cur_state: &bv::BitSlice, 
-//     temp_space: &mut bv::BitSlice, 
-//     next_state: &mut bv::BitSlice,
-//     temp_cached: &mut Vec<bool>
-// ) -> bool {
-//     match term {
-//         CmpTerm::True => true,
-//         CmpTerm::False => false,
-//         CmpTerm::Group(cmp_expr) => 
-//             self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached),
-//     }
-// }
-
 fn evaluate_cmp(
     fun: &Function,
     cmp: &CmpExpr<VarRef>,
     param_state: bv::BitSlice,
     cur_state: bv::BitSlice, 
     temp_space: &mut bv::BitVec, 
-    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> bool {
     match cmp {
         CmpExpr::CmpOp(expr_l, compare_op, expr_r) => {
-            let mut l = evaluate_expr(fun, expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-            let r = evaluate_expr(fun, expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
+            let mut l = evaluate_expr(fun, expr_l, param_state, cur_state, temp_space, temp_cached);
+            let r = evaluate_expr(fun, expr_r, param_state, cur_state, temp_space, temp_cached);
             match compare_op {
                 CompareOp::LT => l < r,
                 CompareOp::LTE => l <= r,
@@ -114,15 +95,15 @@ fn evaluate_cmp(
             }
         },
         CmpExpr::And(l_cexpr, r_cexpr) => {
-            evaluate_cmp(fun, l_cexpr, param_state, cur_state, temp_space, next_state, temp_cached)
-            && evaluate_cmp(fun, r_cexpr, param_state, cur_state, temp_space, next_state, temp_cached)
+            evaluate_cmp(fun, l_cexpr, param_state, cur_state, temp_space, temp_cached)
+            && evaluate_cmp(fun, r_cexpr, param_state, cur_state, temp_space, temp_cached)
         },
         CmpExpr::Or(l_cexpr, r_cexpr) => {
-            evaluate_cmp(fun, l_cexpr, param_state, cur_state, temp_space, next_state, temp_cached)
-            || evaluate_cmp(fun, r_cexpr, param_state, cur_state, temp_space, next_state, temp_cached)
+            evaluate_cmp(fun, l_cexpr, param_state, cur_state, temp_space, temp_cached)
+            || evaluate_cmp(fun, r_cexpr, param_state, cur_state, temp_space, temp_cached)
         },
         CmpExpr::Not(cmp_expr) =>
-            !evaluate_cmp(fun, cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached),
+            !evaluate_cmp(fun, cmp_expr, param_state, cur_state, temp_space, temp_cached),
         CmpExpr::True => true,
         CmpExpr::False => false,
     }
@@ -134,13 +115,12 @@ fn evaluate_expr(
     param_state: bv::BitSlice,
     cur_state: bv::BitSlice, 
     temp_space: &mut bv::BitVec, 
-    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> Value {
     match expr {
         Expr::Binary(expr_l, binary_op, expr_r) => {
-            let mut l = evaluate_expr(fun, expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-            let r = evaluate_expr(fun, expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
+            let mut l = evaluate_expr(fun, expr_l, param_state, cur_state, temp_space, temp_cached);
+            let r = evaluate_expr(fun, expr_r, param_state, cur_state, temp_space, temp_cached);
             match binary_op {
                 BinaryOp::Add => *l.add(&r),
                 BinaryOp::Sub => *l.sub(&r),
@@ -150,16 +130,16 @@ fn evaluate_expr(
             }
         },
         Expr::BinaryNeg(expr) => 
-            *evaluate_expr(fun, expr, param_state, cur_state, temp_space, next_state, temp_cached).neg(),
+            *evaluate_expr(fun, expr, param_state, cur_state, temp_space, temp_cached).neg(),
         Expr::Ternary(cmp_expr, if_expr, else_expr) => {
-            let cond = evaluate_cmp(fun, cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached);
+            let cond = evaluate_cmp(fun, cmp_expr, param_state, cur_state, temp_space, temp_cached);
             if (cond) {
-                evaluate_expr(fun, if_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+                evaluate_expr(fun, if_expr, param_state, cur_state, temp_space, temp_cached)
             } else {
-                evaluate_expr(fun, else_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+                evaluate_expr(fun, else_expr, param_state, cur_state, temp_space, temp_cached)
             }
         },
-        Expr::Term(term) => evaluate_term(fun, term, param_state, cur_state, temp_space, next_state, temp_cached),
+        Expr::Term(term) => evaluate_term(fun, term, param_state, cur_state, temp_space, temp_cached),
     }
 }
 
@@ -167,10 +147,14 @@ fn evaluate_expr(
 pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, next_state: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
     for (state, expr) in fun.state_assign.iter() {
         store_value(
-            &evaluate_expr(fun, &expr, param_state, cur_state, temp_space, next_state, temp_cached),
+            &evaluate_expr(fun, &expr, param_state, cur_state, temp_space, temp_cached),
             &state, next_state,
         );
     }
-    return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, next_state, temp_cached);
+    return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
+}
 
+
+pub fn evaluate_just_return(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
+    return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }
