@@ -1,6 +1,8 @@
 
 mod function_sim;
 mod func_iter;
+mod the_evaluator;
+pub use the_evaluator::evaluate;
 use std::todo;
 
 use function_sim::Function;

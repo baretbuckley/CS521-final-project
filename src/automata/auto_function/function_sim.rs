@@ -4,9 +4,8 @@ use low_luajit::PCallError;
 
 use super::super::super::ast::*;
 
-use crate::bitvec as bv;
 
-enum State {
+pub(crate) enum State {
     Wire(u32), // state[idx]
     Bus(u32,u32,u32), // (from,to,offset) located at state[from..to] with bus range(offset,to-from)
 }
@@ -15,7 +14,7 @@ enum VarAssign {
     Local(State),
 }
 
-enum VarRef {
+pub(crate) enum VarRef {
     State(State),
     Local(u32),
     Param(State),
@@ -24,7 +23,7 @@ enum VarRef {
 }
 
 #[derive(Copy, Clone)]
-struct Value {
+pub(crate) struct Value {
     val: u64,
     // From and Two of type, not in val data
     // it is located in val[0:to-from]
@@ -33,55 +32,55 @@ struct Value {
 
 impl Value {
 
-    fn new(from: u32, to: u32) -> Self{
+    pub(crate) fn new(from: u32, to: u32) -> Self{
         if to-from > 63 {panic!("Tried to create a value larger than 64 bits, we don't do that here")}
         Value {val: 0, from, to}
     }
 
-    fn new_from(from: u32, to: u32, val: u64) -> Self {
+    pub(crate) fn new_from(from: u32, to: u32, val: u64) -> Self {
         if to-from > 63 {panic!("Tried to create a value larger than 64 bits, we don't do that here")}
         Value {val, to, from}
     }
 
-    fn allign(&mut self, other: &Self) {
+    pub(crate) fn allign(&mut self, other: &Self) {
         if self.from > other.from {
             self.val << (self.from-other.from);
             self.from = other.from;
         }
         if other.to > self.to {self.to = other.to;}
-        if (self.to - self.from > 0) {panic!("After addition, ")}
+        if (self.to - self.from > 0) {panic!("woah there buster. you're trying to combine two busses with a range wider than any bus known to man kind (64 bits)")}
     }
 
-    fn add(&mut self, other: &Self) -> &Self {
+    pub(crate) fn add(&mut self, other: &Self) -> &Self {
         self.allign(other);
         self.val += other.val << (other.from-self.from);
         self
     }
 
-    fn sub(&mut self, other: &Self) -> &Self {
+    pub(crate) fn sub(&mut self, other: &Self) -> &Self {
         self.allign(other);
         self.val -= other.val << (other.from-self.from);
         return self;
     }
 
-    fn and(&mut self, other: &Self) -> &Self {
+    pub(crate) fn and(&mut self, other: &Self) -> &Self {
         self.allign(other);
         self.val &= other.val << (other.from-self.from);
         return self;
     }
 
-    fn or(&mut self, other: &Self) -> &Self {
+    pub(crate) fn or(&mut self, other: &Self) -> &Self {
         self.allign(other);
         self.val |= other.val << (other.from-self.from);
         return self;
     }
-    fn xor(&mut self, other: &Self) -> &Self {
+    pub(crate) fn xor(&mut self, other: &Self) -> &Self {
         self.allign(other);
         self.val ^= other.val << (other.from-self.from);
         return self;
     }
 
-    fn neg(&mut self) -> &Self {
+    pub(crate) fn neg(&mut self) -> &Self {
         self.val = !(self.val);
         // Zero out extra bits stored in value,
         // makes allignment easier above
@@ -240,155 +239,155 @@ impl Function {
     //     todo!()
     // }
 
-    fn grab_value(
-        state_ref: &State,
-        state_space: &bv::BitSlice, 
-    ) -> Value {
-        return Value::new(0,0);
-    }
+    // fn grab_value(
+    //     state_ref: &State,
+    //     state_space: &bv::BitSlice, 
+    // ) -> Value {
+    //     return Value::new(0,0);
+    // }
 
-    fn store_value(
-        val: &Value,
-        state_ref: &State,
-        state_space: &mut bv::BitSlice, 
-    ) -> () {
+    // fn store_value(
+    //     val: &Value,
+    //     state_ref: &State,
+    //     state_space: &mut bv::BitSlice, 
+    // ) -> () {
         
-    }
+    // }
 
 
 
-    fn evaluate_term(
-        &self,
-        term: &VarRef,
-        param_state: &bv::BitSlice,
-        cur_state: &bv::BitSlice, 
-        temp_space: &mut bv::BitSlice, 
-        next_state: &mut bv::BitSlice,
-        temp_cached: &mut Vec<bool>
-    ) -> Value {
-        match term { // TODO after replacing with Joe's util library, fix
-            VarRef::State(state) => {
-                Self::grab_value(state, cur_state)
-            },
-            VarRef::Local(i) =>  {
-                if temp_cached[*i as usize] {
-                    Self::grab_value(&self.assignments[*i as usize].0, temp_space)
-                } else {
-                    temp_cached[*i as usize] = true;
-                    let val = self.evaluate_expr(&self.assignments[*i as usize].1, param_state, cur_state, temp_space, next_state, temp_cached);
-                    Self::store_value(&val, &self.assignments[*i as usize].0, temp_space);
-                    val
-                }
-            },
-            VarRef::Param(state) => {
-                Self::grab_value(state, param_state)
-            },
-            VarRef::LitWire(lit) => Value::new_from(0,0,if *lit {1} else {0}),
-            VarRef::LitBus(lit) => *lit,
-        }
-    }
+    // fn evaluate_term(
+    //     &self,
+    //     term: &VarRef,
+    //     param_state: &bv::BitSlice,
+    //     cur_state: &bv::BitSlice, 
+    //     temp_space: &mut bv::BitSlice, 
+    //     next_state: &mut bv::BitSlice,
+    //     temp_cached: &mut Vec<bool>
+    // ) -> Value {
+    //     match term { // TODO after replacing with Joe's util library, fix
+    //         VarRef::State(state) => {
+    //             Self::grab_value(state, cur_state)
+    //         },
+    //         VarRef::Local(i) =>  {
+    //             if temp_cached[*i as usize] {
+    //                 Self::grab_value(&self.assignments[*i as usize].0, temp_space)
+    //             } else {
+    //                 temp_cached[*i as usize] = true;
+    //                 let val = self.evaluate_expr(&self.assignments[*i as usize].1, param_state, cur_state, temp_space, next_state, temp_cached);
+    //                 Self::store_value(&val, &self.assignments[*i as usize].0, temp_space);
+    //                 val
+    //             }
+    //         },
+    //         VarRef::Param(state) => {
+    //             Self::grab_value(state, param_state)
+    //         },
+    //         VarRef::LitWire(lit) => Value::new_from(0,0,if *lit {1} else {0}),
+    //         VarRef::LitBus(lit) => *lit,
+    //     }
+    // }
 
-    fn evaluate_cmp_term(
-        &self,
-        term: &CmpTerm<VarRef>,
-        param_state: &bv::BitSlice,
-        cur_state: &bv::BitSlice, 
-        temp_space: &mut bv::BitSlice, 
-        next_state: &mut bv::BitSlice,
-        temp_cached: &mut Vec<bool>
-    ) -> bool {
-        match term {
-            CmpTerm::True => true,
-            CmpTerm::False => false,
-            CmpTerm::Group(cmp_expr) => 
-                self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached),
-        }
-    }
+    // fn evaluate_cmp_term(
+    //     &self,
+    //     term: &CmpTerm<VarRef>,
+    //     param_state: &bv::BitSlice,
+    //     cur_state: &bv::BitSlice, 
+    //     temp_space: &mut bv::BitSlice, 
+    //     next_state: &mut bv::BitSlice,
+    //     temp_cached: &mut Vec<bool>
+    // ) -> bool {
+    //     match term {
+    //         CmpTerm::True => true,
+    //         CmpTerm::False => false,
+    //         CmpTerm::Group(cmp_expr) => 
+    //             self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached),
+    //     }
+    // }
 
-    fn evaluate_cmp(
-        &self,
-        cmp: &CmpExpr<VarRef>,
-        param_state: &bv::BitSlice,
-        cur_state: &bv::BitSlice, 
-        temp_space: &mut bv::BitSlice, 
-        next_state: &mut bv::BitSlice,
-        temp_cached: &mut Vec<bool>
-    ) -> bool {
-        match cmp {
-            CmpExpr::CmpOp(expr_l, compare_op, expr_r) => {
-                let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-                let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
-                match compare_op {
-                    CompareOp::LT => l < r,
-                    CompareOp::LTE => l <= r,
-                    CompareOp::GT => l > r,
-                    CompareOp::GTE => l >= r,
-                    CompareOp::EQ => l == r,
-                    CompareOp::NEQ => l != r,
-                }
-            },
-            CmpExpr::And(cmp_term, cmp_expr) => {
-                self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
-                && self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-            },
-            CmpExpr::Or(cmp_term, cmp_expr) => {
-                self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
-                || self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-            },
-            CmpExpr::Not(cmp_term) =>
-                !self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
-            CmpExpr::Term(cmp_term) => 
-                self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
-        }
-    }
+    // fn evaluate_cmp(
+    //     &self,
+    //     cmp: &CmpExpr<VarRef>,
+    //     param_state: &bv::BitSlice,
+    //     cur_state: &bv::BitSlice, 
+    //     temp_space: &mut bv::BitSlice, 
+    //     next_state: &mut bv::BitSlice,
+    //     temp_cached: &mut Vec<bool>
+    // ) -> bool {
+    //     match cmp {
+    //         CmpExpr::CmpOp(expr_l, compare_op, expr_r) => {
+    //             let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
+    //             let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
+    //             match compare_op {
+    //                 CompareOp::LT => l < r,
+    //                 CompareOp::LTE => l <= r,
+    //                 CompareOp::GT => l > r,
+    //                 CompareOp::GTE => l >= r,
+    //                 CompareOp::EQ => l == r,
+    //                 CompareOp::NEQ => l != r,
+    //             }
+    //         },
+    //         CmpExpr::And(cmp_term, cmp_expr) => {
+    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
+    //             && self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+    //         },
+    //         CmpExpr::Or(cmp_term, cmp_expr) => {
+    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
+    //             || self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+    //         },
+    //         CmpExpr::Not(cmp_term) =>
+    //             !self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
+    //         CmpExpr::Term(cmp_term) => 
+    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
+    //     }
+    // }
 
-    fn evaluate_expr(
-        &self,
-        expr: &Expr<VarRef>,
-        param_state: &bv::BitSlice,
-        cur_state: &bv::BitSlice, 
-        temp_space: &mut bv::BitSlice, 
-        next_state: &mut bv::BitSlice,
-        temp_cached: &mut Vec<bool>
-    ) -> Value {
-        match expr {
-            Expr::Binary(expr_l, binary_op, expr_r) => {
-                let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-                let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
-                match binary_op {
-                    BinaryOp::Add => *l.add(&r),
-                    BinaryOp::Sub => *l.sub(&r),
-                    BinaryOp::BitAnd => *l.and(&r),
-                    BinaryOp::BitOr => *l.or(&r),
-                    BinaryOp::BitXor => *l.xor(&r),
-                }
-            },
-            Expr::BinaryNeg(expr) => 
-                *self.evaluate_expr(expr, param_state, cur_state, temp_space, next_state, temp_cached).neg(),
-            Expr::Ternary(cmp_expr, if_expr, else_expr) => {
-                let cond = self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached);
-                if (cond) {
-                    self.evaluate_expr(if_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-                } else {
-                    self.evaluate_expr(else_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-                }
-            },
-            Expr::Term(term) => self.evaluate_term(term, param_state, cur_state, temp_space, next_state, temp_cached),
-        }
-    }
+    // fn evaluate_expr(
+    //     &self,
+    //     expr: &Expr<VarRef>,
+    //     param_state: &bv::BitSlice,
+    //     cur_state: &bv::BitSlice, 
+    //     temp_space: &mut bv::BitSlice, 
+    //     next_state: &mut bv::BitSlice,
+    //     temp_cached: &mut Vec<bool>
+    // ) -> Value {
+    //     match expr {
+    //         Expr::Binary(expr_l, binary_op, expr_r) => {
+    //             let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
+    //             let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
+    //             match binary_op {
+    //                 BinaryOp::Add => *l.add(&r),
+    //                 BinaryOp::Sub => *l.sub(&r),
+    //                 BinaryOp::BitAnd => *l.and(&r),
+    //                 BinaryOp::BitOr => *l.or(&r),
+    //                 BinaryOp::BitXor => *l.xor(&r),
+    //             }
+    //         },
+    //         Expr::BinaryNeg(expr) => 
+    //             *self.evaluate_expr(expr, param_state, cur_state, temp_space, next_state, temp_cached).neg(),
+    //         Expr::Ternary(cmp_expr, if_expr, else_expr) => {
+    //             let cond = self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached);
+    //             if (cond) {
+    //                 self.evaluate_expr(if_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+    //             } else {
+    //                 self.evaluate_expr(else_expr, param_state, cur_state, temp_space, next_state, temp_cached)
+    //             }
+    //         },
+    //         Expr::Term(term) => self.evaluate_term(term, param_state, cur_state, temp_space, next_state, temp_cached),
+    //     }
+    // }
 
 
-    pub fn evaluate(&self, param_state: &bv::BitSlice, cur_state: &bv::BitSlice, temp_space: &mut bv::BitSlice, next_state: &mut bv::BitSlice, temp_cached: &mut Vec<bool>) -> Value {
-        for (state, expr) in self.state_assign.iter() {
-            Self::store_value(
-                &self.evaluate_expr(&expr, param_state, cur_state, temp_space, next_state, temp_cached),
-                &state, next_state,
-            );
-        }
-        return self.evaluate_expr(&self.return_expr, param_state, cur_state, temp_space, next_state, temp_cached);
+    // pub fn evaluate(&self, param_state: &bv::BitSlice, cur_state: &bv::BitSlice, temp_space: &mut bv::BitSlice, next_state: &mut bv::BitSlice, temp_cached: &mut Vec<bool>) -> Value {
+    //     for (state, expr) in self.state_assign.iter() {
+    //         Self::store_value(
+    //             &self.evaluate_expr(&expr, param_state, cur_state, temp_space, next_state, temp_cached),
+    //             &state, next_state,
+    //         );
+    //     }
+    //     return self.evaluate_expr(&self.return_expr, param_state, cur_state, temp_space, next_state, temp_cached);
 
-        todo!()
-    }
+    //     todo!()
+    // }
 }
 
 
