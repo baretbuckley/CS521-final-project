@@ -1,10 +1,17 @@
-use std::{cmp::Ordering::Greater, collections::HashMap, todo, unreachable};
+use core::panic;
+use std::{cmp::Ordering::Greater, collections::{HashMap, HashSet}, todo, unreachable};
 
 use low_luajit::PCallError;
 
 use super::super::super::ast::*;
 
+pub fn get_msb(n: u32) -> u32 {
+    let mut pos = 31;
+    while n >> (pos) == 0 && pos > 0 {pos -= 1};
+    return pos;
+}
 
+#[derive(Copy, Clone)]
 pub(crate) enum State {
     Wire(u32), // state[idx]
     Bus(u32,u32,u32), // (from,to,offset) located at state[from..to] with bus range(offset,to-from)
@@ -14,6 +21,7 @@ enum VarAssign {
     Local(State),
 }
 
+#[derive(Copy, Clone)]
 pub(crate) enum VarRef {
     State(State),
     Local(u32),
@@ -24,7 +32,7 @@ pub(crate) enum VarRef {
 
 #[derive(Copy, Clone)]
 pub(crate) struct Value {
-    val: u64,
+    pub(crate) val: u64,
     // From and Two of type, not in val data
     // it is located in val[0:to-from]
     from: u32, to: u32 
@@ -153,241 +161,169 @@ pub struct Function {
     pub(crate) return_expr: Expr<VarRef>,
 }
 
+enum AssignGate {
+    None,
+    Open(CmpExpr<VarRef>),
+    Partial(CmpExpr<VarRef>, Expr<VarRef>),
+    Closed(Expr<VarRef>)
+}
+
+// fn add_gate(expr: Expr<VarRef>, cur_gate: Option<AssignGate>, active_gate)
+
 impl Function {
 
-    // fn make_state(var_type: &Type, state_size: &mut u32) -> State {
-    //     match var_type {
-    //         Type::Wire => {
-    //             *state_size += 1;
-    //             State::Wire(*state_size-1)
-    //         },
-    //         Type::Clock => {
-    //             panic!("oh... we don't support clock types as variables yet...");
-    //             unreachable!()
-    //         },
-    //         Type::Bus(from, to) => {
-    //             let start: u32 = *state_size;
-    //             *state_size += to-from;
-    //             State::Bus(start, *state_size-1, *from)
-    //         },
-    //         Type::Constant => todo!(),
-    //     }
-    // }
+    fn make_state(var_type: &Type, state_size: &mut u32) -> State {
+        match var_type {
+            Type::Wire => {
+                *state_size += 1;
+                State::Wire(*state_size-1)
+            },
+            Type::Clock => {
+                panic!("oh... we don't support clock types as variables yet...");
+                unreachable!()
+            },
+            Type::Bus(from, to) => {
+                let start: u32 = *state_size;
+                *state_size += to-from;
+                State::Bus(start, *state_size-1, *from)
+            },
+            Type::Constant => panic!("WOAH! a constant ain't sized, now how'd you expect it to be state!?"),
+        }
+    }
+
+    // fn type_of_varref(ref: &)
+
+    fn process_cmp_expr(
+        cmp: CmpExpr<Term>,
+        ident_map: &mut HashMap<Ident, VarRef>,
+    ) -> CmpExpr<VarRef> {
+        match cmp {
+            CmpExpr::CmpOp(lexpr, compare_op, rexpr) =>
+                CmpExpr::CmpOp(Self::process_expr(lexpr, ident_map), compare_op, Self::process_expr(rexpr, ident_map)),
+            CmpExpr::And(lexpr, rexpr) =>
+                CmpExpr::And(Box::new(Self::process_cmp_expr(*lexpr, ident_map)), Box::new(Self::process_cmp_expr(*rexpr, ident_map))),
+            CmpExpr::Or(lexpr, rexpr) => 
+                CmpExpr::Or(Box::new(Self::process_cmp_expr(*lexpr, ident_map)), Box::new(Self::process_cmp_expr(*rexpr, ident_map))),
+            CmpExpr::Not(cmp_expr) => 
+                CmpExpr::Not(Box::new(Self::process_cmp_expr(*cmp_expr, ident_map))),
+            CmpExpr::True => CmpExpr::True,
+            CmpExpr::False => CmpExpr::False,
+        }
+    }
+
+    fn process_term(
+        term: Term,
+        ident_map: &mut HashMap<Ident, VarRef>
+    ) -> VarRef {
+        match term {
+            Term::Literal(literal) => {
+                match literal.tp {
+                    Type::Constant => VarRef::LitBus(Value::new_from(0, get_msb(literal.v), literal.v as u64)),
+                    Type::Wire => VarRef::LitWire(literal.v != 0),
+                    Type::Clock => VarRef::LitWire(literal.v != 0),
+                    Type::Bus(from, to) => VarRef::LitBus(Value::new_from(from, to, literal.v as u64)),
+                }
+            },
+            Term::Ident(ident) => {
+                match ident_map.entry(ident.clone()) {
+                    std::collections::hash_map::Entry::Occupied(occupied_entry) => 
+                        *occupied_entry.get(),
+                    std::collections::hash_map::Entry::Vacant(vacant_entry) =>
+                        panic!("Now this \"{:?}\" just don't exist. I don't know when, how, or what you want to do with it, but it won't work.", ident),
+                }
+            },
+        }
+    }
+
+    fn process_expr(
+        expr: Expr<Term>,
+        ident_map: &mut HashMap<Ident, VarRef>,
+    ) -> Expr<VarRef> {
+        match expr {
+            Expr::Binary(lexpr, binary_op, rexpr) => {
+                Expr::<VarRef>::Binary(
+                    Box::new(Self::process_expr(*lexpr, ident_map)),
+                    binary_op,
+                    Box::new(Self::process_expr(*rexpr, ident_map)),
+                )
+            },
+            Expr::BinaryNeg(expr) => {
+                Expr::BinaryNeg(Box::new(Self::process_expr(*expr, ident_map)))
+            },
+            Expr::Ternary(cmp_expr, if_expr, else_expr) => {
+                Expr::Ternary(
+                    Box::new(Self::process_cmp_expr(*cmp_expr, ident_map)),
+                    Box::new(Self::process_expr(*if_expr, ident_map)),
+                    Box::new(Self::process_expr(*else_expr, ident_map)),
+                )
+            },
+            Expr::Term(t) => {
+                Expr::Term(Self::process_term(t, ident_map))
+            },
+        }
+    }
 
     // fn process_stmts(
-    //     stmts: impl Iterator<Item=Statement>,
-    //     ident_map: &HashMap<Ident, VarRef>,
+    //     stmts: &mut impl Iterator<Item=Statement>,
+    //     ident_map: &mut HashMap<Ident, VarRef>,
+    //     locals: &mut Vec<(State, Expr<VarRef>)>,
+    //     active_gate: Option<AssignGate>,
+    //     state_gates: HashMap<Ident, AssignGate>,
     //     param_size: &mut u32,
-    //     state_size: &mut u32,
     //     temp_size: &mut u32,
-    // ) -> () {
+    // ) -> Option<Expr<VarRef>> {
     //     let stmt = match stmts.next() {
-    //         None => return,
+    //         None => return None,
     //         Some(s) => s,
     //     };
     //     match stmt {
     //         Statement::VarDecl(ident, var_type, expr) => {
-    //             let var_state = Self::make_state(&var_type, &mut temp_size);
+    //             let var_state = Self::make_state(&var_type, temp_size);
+    //             let expr = Self::process_expr(expr, ident_map);
     //             let var_entry = ident_map.entry(ident);
     //             match var_entry {
-    //                 std::collections::hash_map::Entry::Occupied(occupied_entry) => panic!("Woah, you trying to re initialize a variable on me? not on my watch"),
-    //                 std::collections::hash_map::Entry::Vacant(vacant_entry) => todo!(),
+    //                 std::collections::hash_map::Entry::Occupied(occupied_entry) => panic!("Woah, you trying to re declare a variable on me? not on my watch! ({:?})", occupied_entry.key()),
+    //                 std::collections::hash_map::Entry::Vacant(vacant_entry) => {
+    //                     locals.push((var_state, expr));
+    //                     vacant_entry.insert(VarRef::Local((locals.len()-1) as u32));
+    //                 },
     //             }
     //         },
-    //         Statement::Assign(ident, expr) => todo!(),
+    //         Statement::Assign(ident, expr) => {
+    //             // let var_entry = ;
+    //             if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
+    //                 match entry.get() {
+    //                     VarRef::State(state) => {
+    //                         let state_gate = state_gates.get(&ident);
+    //                         match state_gate {
+    //                             Some(_) => todo!(),
+    //                             None => {
+    //                                 if let Some(gate) = active_gate {
+
+    //                                 }
+    //                             },
+    //                         }
+
+    //                     },
+    //                     VarRef::Local(l) => {
+    //                         locals.push((locals[*l as usize].0, Self::process_expr(expr, ident_map)))
+    //                     },
+    //                     VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),
+    //                     VarRef::LitWire(_) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+    //                     VarRef::LitBus(value) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+    //                 }
+    //             } else {
+    //                 panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident)
+    //             }
+
+    //         },
     //         Statement::SeqAssign(ident, expr) => todo!(),
     //         Statement::IfStmt(cmp_expr, statements, statements1) => todo!(),
     //         Statement::Return(expr) => todo!(),
     //     }
+    //     Self::process_stmts(stmts, ident_map, locals, state_assigns, param_size, temp_size)
     // }
 
-    // pub fn new_from(fn_decl: FunctionDecl, state: Vec<(Ident,Type)>, stmts: Vec<Statement>) -> Self {
-    //     let ident_map: HashMap<Ident,VarRef> = HashMap::new();
-    //     let param_size: u32 = 0;
-    //     let state_size: u32 = 0;
-    //     let temp_size: u32 = 0;
-
-
-    //     // Process params while also getting a count for amount of bits needed for it
-    //     ident_map.extend(
-    //         fn_decl.params.iter()
-    //         .map(|(id, ty)|  {
-    //             (id, VarRef::Param(Self::make_state(ty, &mut state_size)))
-    //         })
-    //     );
-    //     // Handle state
-    //     ident_map.extend(
-    //         state.iter()
-    //         .map(|(id, ty)|  {
-    //             (id, VarRef::Param(Self::make_state(ty, &mut state_size)))
-    //         })
-    //     );
-        
-    //     for stmt in stmts {
-    //         match stmt {
-    //             Statement::VarDecl(ident, var_type, expr) => {
-    //                 let var_state = Self::make_state(&var_type, &mut temp_size);
-
-    //             },
-    //             Statement::Assign(ident, expr) => todo!(),
-    //             Statement::SeqAssign(ident, expr) => todo!(),
-    //             Statement::IfStmt(cmp_expr, statements, statements1) => todo!(),
-    //             Statement::Return(expr) => todo!(),
-    //         }
-    //     }
-
-    //     todo!()
-    // }
-
-    // fn grab_value(
-    //     state_ref: &State,
-    //     state_space: &bv::BitSlice, 
-    // ) -> Value {
-    //     return Value::new(0,0);
-    // }
-
-    // fn store_value(
-    //     val: &Value,
-    //     state_ref: &State,
-    //     state_space: &mut bv::BitSlice, 
-    // ) -> () {
-        
-    // }
-
-
-
-    // fn evaluate_term(
-    //     &self,
-    //     term: &VarRef,
-    //     param_state: &bv::BitSlice,
-    //     cur_state: &bv::BitSlice, 
-    //     temp_space: &mut bv::BitSlice, 
-    //     next_state: &mut bv::BitSlice,
-    //     temp_cached: &mut Vec<bool>
-    // ) -> Value {
-    //     match term { // TODO after replacing with Joe's util library, fix
-    //         VarRef::State(state) => {
-    //             Self::grab_value(state, cur_state)
-    //         },
-    //         VarRef::Local(i) =>  {
-    //             if temp_cached[*i as usize] {
-    //                 Self::grab_value(&self.assignments[*i as usize].0, temp_space)
-    //             } else {
-    //                 temp_cached[*i as usize] = true;
-    //                 let val = self.evaluate_expr(&self.assignments[*i as usize].1, param_state, cur_state, temp_space, next_state, temp_cached);
-    //                 Self::store_value(&val, &self.assignments[*i as usize].0, temp_space);
-    //                 val
-    //             }
-    //         },
-    //         VarRef::Param(state) => {
-    //             Self::grab_value(state, param_state)
-    //         },
-    //         VarRef::LitWire(lit) => Value::new_from(0,0,if *lit {1} else {0}),
-    //         VarRef::LitBus(lit) => *lit,
-    //     }
-    // }
-
-    // fn evaluate_cmp_term(
-    //     &self,
-    //     term: &CmpTerm<VarRef>,
-    //     param_state: &bv::BitSlice,
-    //     cur_state: &bv::BitSlice, 
-    //     temp_space: &mut bv::BitSlice, 
-    //     next_state: &mut bv::BitSlice,
-    //     temp_cached: &mut Vec<bool>
-    // ) -> bool {
-    //     match term {
-    //         CmpTerm::True => true,
-    //         CmpTerm::False => false,
-    //         CmpTerm::Group(cmp_expr) => 
-    //             self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached),
-    //     }
-    // }
-
-    // fn evaluate_cmp(
-    //     &self,
-    //     cmp: &CmpExpr<VarRef>,
-    //     param_state: &bv::BitSlice,
-    //     cur_state: &bv::BitSlice, 
-    //     temp_space: &mut bv::BitSlice, 
-    //     next_state: &mut bv::BitSlice,
-    //     temp_cached: &mut Vec<bool>
-    // ) -> bool {
-    //     match cmp {
-    //         CmpExpr::CmpOp(expr_l, compare_op, expr_r) => {
-    //             let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-    //             let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
-    //             match compare_op {
-    //                 CompareOp::LT => l < r,
-    //                 CompareOp::LTE => l <= r,
-    //                 CompareOp::GT => l > r,
-    //                 CompareOp::GTE => l >= r,
-    //                 CompareOp::EQ => l == r,
-    //                 CompareOp::NEQ => l != r,
-    //             }
-    //         },
-    //         CmpExpr::And(cmp_term, cmp_expr) => {
-    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
-    //             && self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-    //         },
-    //         CmpExpr::Or(cmp_term, cmp_expr) => {
-    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached)
-    //             || self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-    //         },
-    //         CmpExpr::Not(cmp_term) =>
-    //             !self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
-    //         CmpExpr::Term(cmp_term) => 
-    //             self.evaluate_cmp_term(cmp_term, param_state, cur_state, temp_space, next_state, temp_cached),
-    //     }
-    // }
-
-    // fn evaluate_expr(
-    //     &self,
-    //     expr: &Expr<VarRef>,
-    //     param_state: &bv::BitSlice,
-    //     cur_state: &bv::BitSlice, 
-    //     temp_space: &mut bv::BitSlice, 
-    //     next_state: &mut bv::BitSlice,
-    //     temp_cached: &mut Vec<bool>
-    // ) -> Value {
-    //     match expr {
-    //         Expr::Binary(expr_l, binary_op, expr_r) => {
-    //             let mut l = self.evaluate_expr(expr_l, param_state, cur_state, temp_space, next_state, temp_cached);
-    //             let r = self.evaluate_expr(expr_r, param_state, cur_state, temp_space, next_state, temp_cached);
-    //             match binary_op {
-    //                 BinaryOp::Add => *l.add(&r),
-    //                 BinaryOp::Sub => *l.sub(&r),
-    //                 BinaryOp::BitAnd => *l.and(&r),
-    //                 BinaryOp::BitOr => *l.or(&r),
-    //                 BinaryOp::BitXor => *l.xor(&r),
-    //             }
-    //         },
-    //         Expr::BinaryNeg(expr) => 
-    //             *self.evaluate_expr(expr, param_state, cur_state, temp_space, next_state, temp_cached).neg(),
-    //         Expr::Ternary(cmp_expr, if_expr, else_expr) => {
-    //             let cond = self.evaluate_cmp(cmp_expr, param_state, cur_state, temp_space, next_state, temp_cached);
-    //             if (cond) {
-    //                 self.evaluate_expr(if_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-    //             } else {
-    //                 self.evaluate_expr(else_expr, param_state, cur_state, temp_space, next_state, temp_cached)
-    //             }
-    //         },
-    //         Expr::Term(term) => self.evaluate_term(term, param_state, cur_state, temp_space, next_state, temp_cached),
-    //     }
-    // }
-
-
-    // pub fn evaluate(&self, param_state: &bv::BitSlice, cur_state: &bv::BitSlice, temp_space: &mut bv::BitSlice, next_state: &mut bv::BitSlice, temp_cached: &mut Vec<bool>) -> Value {
-    //     for (state, expr) in self.state_assign.iter() {
-    //         Self::store_value(
-    //             &self.evaluate_expr(&expr, param_state, cur_state, temp_space, next_state, temp_cached),
-    //             &state, next_state,
-    //         );
-    //     }
-    //     return self.evaluate_expr(&self.return_expr, param_state, cur_state, temp_space, next_state, temp_cached);
-
-    //     todo!()
-    // }
 }
 
 

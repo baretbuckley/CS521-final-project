@@ -29,7 +29,7 @@ fn evaluate_term(
     next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> Value {
-    match term { // TODO after replacing with Joe's util library, fix
+    match term {
         VarRef::State(state) => {
             grab_value(state, cur_state)
         },
@@ -150,5 +150,4 @@ pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSli
     }
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, next_state, temp_cached);
 
-    todo!()
 }

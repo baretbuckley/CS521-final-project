@@ -78,6 +78,18 @@ impl BitVec {
         BitVec{ contents: Vec::new() }
     }
 
+    pub fn any(&self) -> bool {
+        self.as_slice().any()
+    }
+
+    pub fn all(&self) -> bool {
+        self.as_slice().all()
+    }
+
+    pub fn as_u64(&self) -> u64 {
+        self.as_slice().as_u64()
+    }
+
 }
 
 impl From<u64> for BitVec {
@@ -99,7 +111,7 @@ impl Into<u64> for BitVec {
 }
 
 
-
+#[derive(Copy, Clone)]
 pub struct BitSlice<'a> {
     slice: &'a [bool]
 }
@@ -108,7 +120,28 @@ impl<'a> BitSlice<'a> {
     fn from(slice: &'a[bool]) -> BitSlice<'a> {
         BitSlice{slice}
     }
+
+    pub fn any(&self) -> bool {
+        for b in self.slice {if *b {return true;}}
+        return false;
+    }
+
+    pub fn all(&self) -> bool {
+        for b in self.slice {if !b {return false;}}
+        return true;
+    }
+
+    pub fn as_u64(&self) -> u64 {
+        let mut val = 0;
+        let used_len = std::cmp::min(self.slice.len(), 64);
+        for i in 0..used_len {
+            if (self.slice[i]) {val |= 1_u64 << 63};
+            val >>= 1;
+        }
+        val >> 64-used_len // If any bits are unused, they be on the LSB side, we need to change that
+    }
 }
+
 
 impl<'a> Index<usize> for BitSlice<'a> {
     type Output = bool;
@@ -120,12 +153,6 @@ impl<'a> Index<usize> for BitSlice<'a> {
 
 impl<'a> Into<u64> for BitSlice<'a> {
     fn into(self) -> u64 {
-        let mut val = 0;
-        let used_len = std::cmp::min(self.slice.len(), 64);
-        for i in 0..used_len {
-            if (self.slice[i]) {val |= 1_u64 << 63};
-            val >>= 1;
-        }
-        val >> 64-used_len // If any bits are unused, they be on the LSB side, we need to change that
+        self.as_u64()
     }
 }

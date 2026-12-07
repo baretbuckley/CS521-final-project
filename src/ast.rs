@@ -58,7 +58,7 @@ pub(crate) enum StateExpr {
 
 // Comparison Expressions
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum CompareOp {
     LT, // <
     LTE, // <=
@@ -92,7 +92,7 @@ pub(crate) enum Term {
     Ident(Ident),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum BinaryOp {
     Add,
     Sub,
