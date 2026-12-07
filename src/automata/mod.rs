@@ -7,7 +7,7 @@ mod auto_function;
 mod generate;
 
 #[derive(Clone, Copy, PartialEq)]
-pub struct StateID(u32);
+pub struct StateID(u64);
 
 
 // Wrapper surounding an automata allowing arbitrary states, transition conditions, and output
@@ -57,7 +57,7 @@ impl<const INPUT_SPACE: usize> BasicAutomata<INPUT_SPACE> {
     // First state added is chosen as start state, 
     // use set_start_state(state) to change
     fn add_state(&mut self, accept: bool) -> StateID {
-        let id = StateID(self.transitions.len() as u32);
+        let id = StateID(self.transitions.len() as u64);
         self.transitions.push([StateID(0);INPUT_SPACE]);
         self.acceptance.push(accept);
         id
@@ -73,7 +73,7 @@ impl<const INPUT_SPACE: usize> BasicAutomata<INPUT_SPACE> {
 
 struct BaseAutoIter<'a, const I: usize> {
     aut: &'a BasicAutomata<I>,
-    state_idx: u32,
+    state_idx: u64,
     cond_idx: u32
 }
 
