@@ -5,7 +5,7 @@ use super::super::super::ast::*;
 
 fn grab_value(
     state_ref: &State,
-    state_space: &bv::BitSlice, 
+    state_space: bv::BitSlice, 
 ) -> Value {
     return Value::new(0,0);
 }
@@ -13,7 +13,7 @@ fn grab_value(
 fn store_value(
     val: &Value,
     state_ref: &State,
-    state_space: &mut bv::BitSlice, 
+    state_space: &mut bv::BitVec, 
 ) -> () {
     
 }
@@ -23,10 +23,10 @@ fn store_value(
 fn evaluate_term(
     fun: &Function,
     term: &VarRef,
-    param_state: &bv::BitSlice,
-    cur_state: &bv::BitSlice, 
-    temp_space: &mut bv::BitSlice, 
-    next_state: &mut bv::BitSlice,
+    param_state: bv::BitSlice,
+    cur_state: bv::BitSlice, 
+    temp_space: &mut bv::BitVec, 
+    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> Value {
     match term { // TODO after replacing with Joe's util library, fix
@@ -35,7 +35,7 @@ fn evaluate_term(
         },
         VarRef::Local(i) =>  {
             if temp_cached[*i as usize] {
-                grab_value(&fun.assignments[*i as usize].0, temp_space)
+                grab_value(&fun.assignments[*i as usize].0, temp_space.as_slice())
             } else {
                 temp_cached[*i as usize] = true;
                 let val = evaluate_expr(fun, &fun.assignments[*i as usize].1, param_state, cur_state, temp_space, next_state, temp_cached);
@@ -71,10 +71,10 @@ fn evaluate_term(
 fn evaluate_cmp(
     fun: &Function,
     cmp: &CmpExpr<VarRef>,
-    param_state: &bv::BitSlice,
-    cur_state: &bv::BitSlice, 
-    temp_space: &mut bv::BitSlice, 
-    next_state: &mut bv::BitSlice,
+    param_state: bv::BitSlice,
+    cur_state: bv::BitSlice, 
+    temp_space: &mut bv::BitVec, 
+    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> bool {
     match cmp {
@@ -108,10 +108,10 @@ fn evaluate_cmp(
 fn evaluate_expr(
     fun: &Function,
     expr: &Expr<VarRef>,
-    param_state: &bv::BitSlice,
-    cur_state: &bv::BitSlice, 
-    temp_space: &mut bv::BitSlice, 
-    next_state: &mut bv::BitSlice,
+    param_state: bv::BitSlice,
+    cur_state: bv::BitSlice, 
+    temp_space: &mut bv::BitVec, 
+    next_state: &mut bv::BitVec,
     temp_cached: &mut Vec<bool>
 ) -> Value {
     match expr {
@@ -141,7 +141,7 @@ fn evaluate_expr(
 }
 
 
-pub fn evaluate(fun: &Function, param_state: &bv::BitSlice, cur_state: &bv::BitSlice, temp_space: &mut bv::BitSlice, next_state: &mut bv::BitSlice, temp_cached: &mut Vec<bool>) -> Value {
+pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, next_state: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
     for (state, expr) in fun.state_assign.iter() {
         store_value(
             &evaluate_expr(fun, &expr, param_state, cur_state, temp_space, next_state, temp_cached),
