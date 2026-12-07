@@ -73,6 +73,14 @@ local type_parser = typeinfo -> {
     typeinfo.node = verylog.create_type_wire()
     return true
   end,
+    [mk('wire', '%[', GR.integer, '%]', '$')] = width -> do
+    typeinfo.class = 'wire'
+    local ok, w = pcall(tonumber, width)
+    if not ok then error('invalid wire bundle width', width) end
+    typeinfo.width = w
+    typeinfo.node = verylog.create_type_reg(w)
+    return true
+  end,
   [mk('reg', '%[', GR.integer, '%]', '$')] = width -> do
     typeinfo.class = 'reg'
     local ok, w = pcall(tonumber, width)
