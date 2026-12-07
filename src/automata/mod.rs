@@ -6,7 +6,7 @@ mod ndfa;
 mod auto_function;
 mod generate;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct StateID(u64);
 
 
