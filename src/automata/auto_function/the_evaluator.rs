@@ -7,7 +7,15 @@ fn grab_value(
     state_ref: &State,
     state_space: bv::BitSlice, 
 ) -> Value {
-    return Value::new(0,0);
+    match state_ref {
+        State::Wire(idx) => {
+            Value::new_from(0, 0, if state_space[*idx as usize] {1} else {0})
+        },
+        State::Bus(from,to,offset) => {
+            let mut val: u64 = state_space.slice(*offset as usize, (offset+(to-from)+1) as usize).as_u64();
+            Value::new_from(*offset, (to-from)+offset-1, val)
+        }
+    }
 }
 
 fn store_value(
@@ -15,7 +23,22 @@ fn store_value(
     state_ref: &State,
     state_space: &mut bv::BitVec, 
 ) -> () {
-    
+    match state_ref {
+        State::Wire(idx) => {
+            if val.width() != 1 {
+                panic!("Value width does not match wire width");
+            }
+            state_space[*idx as usize] = val.val & 1 == 1;
+        },
+        State::Bus(from,to,offset) => {
+            if (to - from) != val.width() {
+                panic!("Value width does not match bus width");
+            }
+            for i in 0..(to-from) {
+                state_space[(from + i) as usize] = val.val & (1 << i) != 0;
+            }
+        }
+    }
 }
 
 

@@ -11,7 +11,7 @@ pub fn get_msb(n: u32) -> u32 {
     return pos;
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub(crate) enum State {
     Wire(u32), // state[idx]
     Bus(u32,u32,u32), // (from,to,offset) located at state[from..to] with bus range(offset,to-from)
@@ -97,6 +97,10 @@ impl Value {
         return self;
     }
 
+    pub(crate) fn width(&self) -> u32 {
+        self.to - self.from
+    }
+
 
 }
 
@@ -161,14 +165,35 @@ pub struct Function {
     pub(crate) return_expr: Expr<VarRef>,
 }
 
-enum AssignGate {
+// fn add_gate(expr: Expr<VarRef>, cur_gate: Option<AssignGate>, active_gate)
+
+enum PartialReturn {
+    Full(Expr<VarRef>),
+    PartialIf(CmpExpr<VarRef>, Box<PartialReturn>),
+    PartialElse(CmpExpr<VarRef>, Box<PartialReturn>),
+    PartialIfElse(CmpExpr<VarRef>, Box<PartialReturn>, Box<PartialReturn>),
     None,
-    Open(CmpExpr<VarRef>),
-    Partial(CmpExpr<VarRef>, Expr<VarRef>),
-    Closed(Expr<VarRef>)
 }
 
-// fn add_gate(expr: Expr<VarRef>, cur_gate: Option<AssignGate>, active_gate)
+fn fill_partial_return(partial: PartialReturn, default: Expr<VarRef>) -> Expr<VarRef> {
+    match partial {
+        PartialReturn::Full(expr) => expr,
+        PartialReturn::PartialIf(cmp_expr, if_expr) => {
+            let if_expr = fill_partial_return(*if_expr, default.clone());
+            Expr::Ternary(Box::new(cmp_expr), Box::new(if_expr), Box::new(default))
+        },
+        PartialReturn::PartialElse(cmp_expr, else_expr) => {
+            let else_expr = fill_partial_return(*else_expr, default.clone());
+            Expr::Ternary(Box::new(cmp_expr), Box::new(default), Box::new(else_expr))
+        },
+        PartialReturn::PartialIfElse(cmp_expr, if_expr, else_expr) => {
+            let if_expr = fill_partial_return(*if_expr, default.clone());
+            let else_expr = fill_partial_return(*else_expr, default.clone());
+            Expr::Ternary(Box::new(cmp_expr), Box::new(if_expr), Box::new(else_expr))
+        },
+        PartialReturn::None => default,
+    }
+}
 
 impl Function {
 
@@ -263,66 +288,174 @@ impl Function {
         }
     }
 
-    // fn process_stmts(
-    //     stmts: &mut impl Iterator<Item=Statement>,
-    //     ident_map: &mut HashMap<Ident, VarRef>,
-    //     locals: &mut Vec<(State, Expr<VarRef>)>,
-    //     active_gate: Option<AssignGate>,
-    //     state_gates: HashMap<Ident, AssignGate>,
-    //     param_size: &mut u32,
-    //     temp_size: &mut u32,
-    // ) -> Option<Expr<VarRef>> {
-    //     let stmt = match stmts.next() {
-    //         None => return None,
-    //         Some(s) => s,
-    //     };
-    //     match stmt {
-    //         Statement::VarDecl(ident, var_type, expr) => {
-    //             let var_state = Self::make_state(&var_type, temp_size);
-    //             let expr = Self::process_expr(expr, ident_map);
-    //             let var_entry = ident_map.entry(ident);
-    //             match var_entry {
-    //                 std::collections::hash_map::Entry::Occupied(occupied_entry) => panic!("Woah, you trying to re declare a variable on me? not on my watch! ({:?})", occupied_entry.key()),
-    //                 std::collections::hash_map::Entry::Vacant(vacant_entry) => {
-    //                     locals.push((var_state, expr));
-    //                     vacant_entry.insert(VarRef::Local((locals.len()-1) as u32));
-    //                 },
-    //             }
-    //         },
-    //         Statement::Assign(ident, expr) => {
-    //             // let var_entry = ;
-    //             if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
-    //                 match entry.get() {
-    //                     VarRef::State(state) => {
-    //                         let state_gate = state_gates.get(&ident);
-    //                         match state_gate {
-    //                             Some(_) => todo!(),
-    //                             None => {
-    //                                 if let Some(gate) = active_gate {
+    fn process_stmts<'a>(
+        mut stmts_iter: impl Iterator<Item=Statement>,
+        ident_map: &mut HashMap<Ident, VarRef>,
+        locals: &mut Vec<(State, Expr<VarRef>)>,
+        state_assigns: &mut Vec<(State, Expr<VarRef>)>,
+        temp_size: &mut u32,
+    ) -> PartialReturn {
+        let stmt = match stmts_iter.next() {
+            None => return PartialReturn::None,
+            Some(s) => s,
+        };
+        match stmt {
+            Statement::VarDecl(ident, var_type, expr) => {
+                let var_state = Self::make_state(&var_type, temp_size);
+                let expr = Self::process_expr(expr, ident_map);
+                let var_entry = ident_map.entry(ident);
+                match var_entry {
+                    std::collections::hash_map::Entry::Occupied(occupied_entry) => panic!("Woah, you trying to re declare a variable on me? not on my watch! ({:?})", occupied_entry.key()),
+                    std::collections::hash_map::Entry::Vacant(vacant_entry) => {
+                        locals.push((var_state, expr));
+                        vacant_entry.insert(VarRef::Local((locals.len()-1) as u32));
+                    },
+                }
+            },
+            Statement::Assign(ident, expr) => {
+                // let var_entry = ;
+                if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
+                    match entry.get() {
+                        VarRef::Local(l) => {
+                            locals.push((locals[*l as usize].0, Self::process_expr(expr, ident_map)))
+                        },
+                        VarRef::State(_) => panic!("Don't be assigning to registers all willy nilly, you gotta use sequential assignment operator (\":=\") for that. ({:?})", ident),
+                        VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),
+                        VarRef::LitWire(_) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+                        VarRef::LitBus(value) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+                    }
+                } else {
+                    panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident.clone())
+                }
 
-    //                                 }
-    //                             },
-    //                         }
+            },
+            Statement::SeqAssign(ident, expr) =>  {
+                let reg_state = match ident_map.get(&ident) {
+                    Some(VarRef::State(state)) => *state,
+                    Some(_) => panic!("Now, now, we can only be sequentailly assigning registers, last I checked \"{:?}\" ain't no register.", ident),
+                    None => panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident),
+                };
+                let state_gate = state_assigns.iter().find(|(state, _)| *state == reg_state);
+                match state_gate {
+                    Some(_) => {
+                        panic!("Woah, don't you know how sequential logic works? You can't be assigning \"{:?}\"multiple times (only one driver behind a wire).", ident)
+                    }
+                    None => {
+                        let new_expr = Self::process_expr(expr, ident_map);
+                        state_assigns.push((reg_state, new_expr));
+                    }
+                    _ => panic!("Invalid sequential assignment for identifier: {:?}", ident),
+                }
+            },
+            Statement::IfStmt(cmp_expr, if_stmts, else_stmts) => {
+                let cmp_expr = Self::process_cmp_expr(cmp_expr, ident_map);
+                let mut if_state_assigns = Vec::new();
+                let mut else_state_assigns = Vec::new();
+                let mut ret_expr = PartialReturn::None;
+                let if_ret = Self::process_stmts(if_stmts.into_iter(), ident_map, locals, &mut if_state_assigns, temp_size);
+                if let Some(else_st) = else_stmts {
+                    let else_ret = Self::process_stmts(else_st.into_iter(), ident_map, locals, &mut else_state_assigns, temp_size);
+                    match (&if_ret, &else_ret) {
+                        (PartialReturn::Full(if_expr), PartialReturn::Full(else_expr)) => {
+                            ret_expr = PartialReturn::Full(Expr::Ternary(Box::new(cmp_expr.clone()), Box::new(if_expr.clone()), Box::new(else_expr.clone())));
+                        },
+                        (PartialReturn::None, PartialReturn::None) => {
+                            ret_expr = PartialReturn::None;
+                        },
+                        (_, PartialReturn::None) => {
+                            ret_expr = PartialReturn::PartialIf(cmp_expr.clone(), Box::new(if_ret));
+                        },
+                        (PartialReturn::None, _) => {
+                            ret_expr = PartialReturn::PartialElse(cmp_expr.clone(), Box::new(else_ret));
+                        },
+                        (_,_) => {
+                            ret_expr = PartialReturn::PartialIfElse(cmp_expr.clone(), Box::new(if_ret), Box::new(else_ret));
+                        }
+                    }
+                } else {
+                    if let PartialReturn::None = if_ret {
+                        ret_expr = PartialReturn::None;
+                    } else {
+                        ret_expr = PartialReturn::PartialIf(cmp_expr.clone(), Box::new(if_ret));
+                    }
+                }
 
-    //                     },
-    //                     VarRef::Local(l) => {
-    //                         locals.push((locals[*l as usize].0, Self::process_expr(expr, ident_map)))
-    //                     },
-    //                     VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),
-    //                     VarRef::LitWire(_) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
-    //                     VarRef::LitBus(value) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
-    //                 }
-    //             } else {
-    //                 panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident)
-    //             }
+                // Go through else assignments and find ones that don't appear in if
+                for (state, expr) in else_state_assigns.iter() {
+                    if !if_state_assigns.iter().any(|(s, _)| *s == *state) {
+                        // Only the else branch assigns, use the current state value for the if branch
+                        let current_state_value = Expr::Term(VarRef::State(*state));
+                        let merged_expr = Expr::Ternary(
+                            Box::new(cmp_expr.clone()),
+                            Box::new(current_state_value),
+                            Box::new(expr.clone()),
+                        );
+                        state_assigns.push((*state, merged_expr));
+                    }
+                }
+                
+                // This is terrebly inefficient, but we are going back through but the other way
+                // Merge rest of the state assignments from both branches
+                for (state, expr) in if_state_assigns {
+                    if let Some((_, else_expr)) = else_state_assigns.iter().find(|(s, _)| *s == state) {
+                        let merged_expr = Expr::Ternary(
+                            Box::new(cmp_expr.clone()),
+                            Box::new(expr),
+                            Box::new(else_expr.clone()),
+                        );
+                        state_assigns.push((state, merged_expr));
+                    } else {
+                        // Only the if branch assigns, use the current state value for the else branch
+                        let current_state_value = Expr::Term(VarRef::State(state));
+                        let merged_expr = Expr::Ternary(
+                            Box::new(cmp_expr.clone()),
+                            Box::new(expr),
+                            Box::new(current_state_value),
+                        );
+                        state_assigns.push((state, merged_expr));
+                    }
+                }
+            },
+            Statement::Return(expr) => {
+                return PartialReturn::Full(Self::process_expr(expr, ident_map));
+            },
+        }
+        Self::process_stmts(stmts_iter, ident_map, locals, state_assigns, temp_size)
+    }
 
-    //         },
-    //         Statement::SeqAssign(ident, expr) => todo!(),
-    //         Statement::IfStmt(cmp_expr, statements, statements1) => todo!(),
-    //         Statement::Return(expr) => todo!(),
-    //     }
-    //     Self::process_stmts(stmts, ident_map, locals, state_assigns, param_size, temp_size)
-    // }
+    pub fn from_function(decl: FunctionDecl, state: Vec<(Ident, Type)>, stmts: Vec<Statement>) -> Self {
+        let mut state_size = 0;
+        let mut temp_size = 0;
+        let mut ident_map: HashMap<Ident, VarRef> = HashMap::new();
+        let mut locals: Vec<(State, Expr<VarRef>)> = Vec::new();
+        let mut state_assigns: Vec<(State, Expr<VarRef>)> = Vec::new();
+
+        for (param_ident, param_type) in decl.params.iter() {
+            let param_state = Self::make_state(param_type, &mut state_size);
+            ident_map.insert(param_ident.clone(), VarRef::Param(param_state));
+        }
+
+        for (state_ident, state_type) in state.iter() {
+            let state_state = Self::make_state(state_type, &mut state_size);
+            ident_map.insert(state_ident.clone(), VarRef::State(state_state));
+        }
+
+        let partial_return = Self::process_stmts(stmts.into_iter(), &mut ident_map, &mut locals, &mut state_assigns, &mut temp_size);
+        let return_expr = match partial_return {
+            PartialReturn::Full(expr) => expr,
+            _ => panic!("I think you might be missing a return there buster."),
+        };
+
+        Function {
+            params: decl.params.iter().map(|(_, _)| 1).collect(),
+            state_size: state_size as usize,
+            temp_size: temp_size as usize,
+            init_state: None,
+            assignments: locals,
+            state_assign: state_assigns,
+            return_expr,
+        }
+    }
 
 }
 

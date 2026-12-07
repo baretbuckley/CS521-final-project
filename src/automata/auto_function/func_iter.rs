@@ -34,6 +34,10 @@ impl<'a> Iterator for FuncParamIter<'a> {
 
         self.param.add(1);
         if !self.param.any() {self.end = true;}
+        
+        for cache in self.temps_cached.iter_mut() {
+            *cache = false;
+        }
 
         Some((val.val, [self.next_state.as_u64()]))
     }

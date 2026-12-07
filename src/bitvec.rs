@@ -121,6 +121,10 @@ impl<'a> BitSlice<'a> {
         BitSlice{slice}
     }
 
+    pub fn slice(&self, from: usize, to: usize) -> BitSlice<'a> {
+        BitSlice::from(&self.slice[from..to])
+    }
+
     pub fn any(&self) -> bool {
         for b in self.slice {if *b {return true;}}
         return false;
