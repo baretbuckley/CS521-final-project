@@ -3,6 +3,9 @@ use super::ndfa::{NDFA, Transition};
 use super::{Automata, StateID};
 use std::collections::HashMap;
 use crate::bitvec::BitVec;
+use eval::*;
+
+mod eval;
 
 fn size_of(typ: &Type) -> usize {
     match typ {
@@ -15,13 +18,29 @@ fn size_of(typ: &Type) -> usize {
 
 pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
     if let Element::StatefulFunction(decl, _, _, rules) = element {
-        let param_info = &decl.params;
+        let mut param_info = HashMap::new();
         let ret_type = &decl.ret_type;
         let mut states = HashMap::new();
         let mut transitions = Vec::new();
 
-        let size_all_params =
-            param_info.iter().fold(0, |acc, pair| acc + size_of(&pair.1));
+        for (ident, typ) in &decl.params {
+            let pos = param_info.values().fold(0, |acc, cur: &(usize, usize)| cur.1 + acc);
+            param_info.insert(&ident.name, (pos, size_of(&typ)));
+        }
+
+
+        let size_all_params = param_info.values().fold(0, |acc, cur| acc + cur.1);
+
+        let get_param = |bitv: &BitVec, name: String| -> u64 {
+            let (start, length) = param_info.get(&name).unwrap();
+            bitv.slice_l(*start, *length).into()
+        };
+
+        for rule in rules {
+            if !states.contains_key(&rule.name.name) {
+                states.insert(rule.name.name.clone(), StateID(states.len() as u64));
+            }
+        }
 
         for rule in rules {
             let StateDesc{
@@ -29,17 +48,30 @@ pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
                 return_expr: return_exp,
                 transition: state_ret
             } = rule;
-            
-            if !states.contains_key(&name) {
-                states.insert(name, StateID(states.len() as u32));
-            }
-            let in_state = states.get(&name).unwrap();
-            
-            for _ in [0..size_all_params] {
 
+            let in_state = states.get(name).unwrap();
+            
+            for param_state in 0..size_all_params {
+                let ret = eval_return(
+                    &BitVec::from(param_state as u64),
+                    &param_info,
+                    &return_exp
+                );
+                let new_states = eval_state(
+                    &BitVec::from(param_state as u64),
+                    &param_info,
+                    &states,
+                    &state_ret
+                );
+                for state in new_states {
+                    transitions.push(Transition {
+                        from: *in_state,
+                        to: *state,
+                        on: param_state as u64,
+                        output: ret
+                    });
+                }
             }
-
-            panic!()
         }
         NDFA{ transitions: transitions }
     } else {

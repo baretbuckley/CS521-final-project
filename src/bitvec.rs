@@ -20,7 +20,7 @@ impl IndexMut<usize> for BitVec {
 }
 
 impl BitVec {
-    pub fn add_one(&mut self) {
+    pub fn add_one(&mut self) -> bool {
         self.contents = self.contents.iter()
             .fold(
                 (true, Vec::new()),
@@ -38,29 +38,38 @@ impl BitVec {
                         (false, acc.1)
                     }
                 }).1;
+        self.is_zero()
     }
 
     pub fn slice<'a>(&'a self, from: usize, to: usize) -> BitSlice<'a> {
         BitSlice::from(&self.contents[from..to])
     }
 
-    pub fn as_slice<'a>(&'a self) -> BitSlice<'a> {
-        BitSlice::from(&self.contents)
-
+    pub fn slice_l<'a>(&'a self, from: usize, length: usize) -> BitSlice<'a> {
+        BitSlice::from(&self.contents[from..from+length])
     }
 
-    pub fn add(&mut self, num: u64) {
+    pub fn as_slice<'a>(&'a self) -> BitSlice<'a> {
+        BitSlice::from(&self.contents)
+    }
+
+    pub fn add(&mut self, num: u64) -> bool {
         for _ in 0..num {
             self.add_one();
         }
+        self.is_zero()
     }
 
     pub fn add_to_range(&mut self, start: usize, length: usize, num: u64) {
         let mut temp = self.new_from_range(start, length);
-        temp.add(num);
+        let _ = temp.add(num);
         for i in 0..length {
             self[start + i] = temp[i]
         }
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.contents.iter().fold(true, |acc, cur| acc && !cur)
     }
 
     pub fn new_from_range(&self, start: usize, length: usize) -> BitVec {
