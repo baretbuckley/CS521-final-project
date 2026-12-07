@@ -69,6 +69,7 @@ local GR = {
 local type_parser = typeinfo -> {
   [mk('wire', '$')] = || -> do
     typeinfo.class = 'wire'
+    typeinfo.node = verylog.create_type_wire()
     return true
   end,
   [mk('reg', '%[', GR.integer, '%]', '$')] = width -> do
@@ -76,6 +77,7 @@ local type_parser = typeinfo -> {
     local ok, w = pcall(tonumber, width)
     if not ok then error('invalid register size', width) end
     typeinfo.width = w
+    typeinfo.node = verylog.create_type_reg(w)
     return true
   end,
 }
@@ -85,7 +87,7 @@ local arguments_parser = args -> {
     local typeinfo = {}
     chunk(type_parser(typeinfo), tp)
 
-    args[name] = typeinfo
+    args[name] = typeinfo.node
     return true
   end,
 }
@@ -171,7 +173,6 @@ function expr_parser(expr, scope)
       end
 
       expr.v = eval(lexp.v, rexp.v)
-      --print(lexp.v, rexp.v, expr.v)
       expr.w = lexp.w
       expr.const = true
       if expr.w then
@@ -241,33 +242,48 @@ local initialization_parser = init -> {
 local comberr = 'cannot combinatorially assign to the same location more than once'
 
 -- Statement
-local implementation_parser = unit -> {
+local implementation_parser = |unit, scope| -> {
   -- "let" id ":" Type "=" Expr
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
-    assert(not unit.comb_assignments[id], comberr)
+    assert(not scope.comb_assignments[id], comberr)
+
+    local vartp = {}
+    chunk(type_parser(vartp), tp)
 
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
-    unit.comb_assignments[id] = assign_exp
+    scope.comb_assignments[id] = assign_exp
 
-    print('\tassigning', lhs, 'to', rhs, 'combinatorially')
+    table.insert(scope.stmts,
+      verylog.create_statement_vardecl(id, vartp.node, assign_exp.node)
+    )
+
     return true
   end,
   -- id "=" Expr (combinatorial assignment)
   [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
-    assert(not unit.comb_assignments[id], comberr)
+    assert(not scope.comb_assignments[id], comberr)
 
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
-    unit.comb_assignments[id] = assign_exp
+    scope.comb_assignments[id] = assign_exp
 
-    print('\tassigning', id, 'to', exp, 'combinatorially')
+    table.insert(scope.stmts,
+      verylog.create_statement_assign(id, assign_exp.node)
+    )
+
     return true
   end,
   -- id ":=" Expr (sequential assignment)
   [mk(GR.ident, ':=', GR.ident, ';')] = |id, exp| -> do
-    unit.seq_assignments[id] = exp
-    print('\tassigning', id, 'to', exp, 'sequentially')
+    local assign_exp = {}
+    recurse_chunk(expr_parser(assign_exp, unit.args), exp)
+    scope.seq_assignments[id] = assign_exp
+
+    table.insert(scope.stmts,
+      verylog.create_statement_seqassign(id, assign_exp.node)
+    )
+
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}"
@@ -275,15 +291,28 @@ local implementation_parser = unit -> {
     local pred = {}
     recurse_chunk(expr_parser(pred, unit.args), cmp)
     
-    -- chunk(implementation_parser(), body:sub(2,-2))
+    local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, ifscope), body:sub(2,-2))
+
+    table.insert(scope.stmts,
+      verylog.create_statement_if(pred.node, ifscope.stmts)
+    )
 
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}" "else" "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body, 'else', GR.body)] = |cmp, body_t, body_f| -> do
+    local pred = {}
+    recurse_chunk(expr_parser(pred, unit.args), cmp)
 
-    -- chunk(implementation_parser(), body_t:sub(2,-2))
-    -- chunk(implementation_parser(), body_f:sub(2,-2))
+    local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, ifscope), body_t:sub(2,-2))
+    local elsescope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, elsescope), body_f:sub(2,-2))
+
+    table.insert(scope.stmts,
+      verylog.create_statement_if(pred.node, ifscope.stmts, elsescope.stmts)
+    )
 
     return true
   end,
@@ -292,7 +321,7 @@ local implementation_parser = unit -> {
     local ret_exp = {}
     recurse_chunk(expr_parser(ret_exp, unit.args), ret)
 
-    table.insert(unit.stmts, verylog.create_statement_return(ret_exp.node))
+    table.insert(scope.stmts, verylog.create_statement_return(ret_exp.node))
     
     return true
   end
@@ -310,8 +339,6 @@ local function state_expr_parser(unit, state)
 
       assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
       unit.node = verylog.create_stateexpr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
-      
-      --print(inspect(unit))
 
       return true
     end,
@@ -349,7 +376,6 @@ local state_desc_parser = unit -> {
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
     recurse_chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
     chunk(state_expr_parser(tfns.state_expr, unit.args), state_expr)
-    print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
     assert(tfns.expr.node and tfns.state_expr.node)
     
@@ -363,34 +389,32 @@ local state_desc_parser = unit -> {
 local declaration_parser = {
   [GR.ident] = keyword -> ({
     declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] =
-    |name, params, ret, state| -> do
-      print('[declared]', name, params, ret)
-
+    |name, params, ret, with| -> do
       local args, rettp, state = {}, {}, {}
       chunk(arguments_parser(args), params:sub(2,-2)..',')
+      chunk(arguments_parser(state), with:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      local verifier = verylog.declare_unit(name, args, rettp)
+      local verifier = verylog.declare_unit(name, args, state, rettp.node)
       units[name] = { args=args, rettp=rettp, state=state, verifier=verifier }
 
       return true
     end },
     implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
       assert(units[name], fmt('unit `%s` must be declared before being implemented', name))
-      print('[implementation]', name)
 
-      units[name].seq_assignments = {}
-      units[name].comb_assignments = {}
-      units[name].stmts = {}
+      local scope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+      units[name].scope = scope
 
-      chunk(implementation_parser(units[name]), body:sub(2,-2))
+      chunk(implementation_parser(units[name], scope), body:sub(2,-2))
+
+      verylog.register_impl(units[name].verifier, scope.stmts)
 
       return true
     end },
     describe = { [mk(GR.ident, 'with', GR.args, GR.body)] =
     |name, init_state, body| -> do -- stateful
       assert(units[name], fmt('unit `%s` must be declared before being defined', name))
-      print('[description]', name)
 
       local init = {}
       chunk(initialization_parser(init), init_state:sub(2,-2)..',')
@@ -401,7 +425,6 @@ local declaration_parser = {
       return true
     end, [mk(GR.ident, GR.body)] = |name, body| -> do -- stateless
       assert(units[name], fmt('unit `%s` must be declared before being defined', name))
-      print('[description]', name)
 
       units[name].desc = { transitions = {} }
       chunk(state_desc_parser(units[name]), body:sub(2,-2))
