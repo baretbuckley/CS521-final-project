@@ -1,0 +1,13 @@
+
+
+declare accumulator(in: wire[4]) -> wire[4] with (s: reg[4]);
+
+implement accumulator
+{
+    let tmp: wire[4] = s + in;
+    if (in > 4) {
+        tmp = tmp + 3;
+    }
+    s := tmp;
+    return tmp - 3;
+}
