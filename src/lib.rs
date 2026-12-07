@@ -13,11 +13,12 @@ const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
 const STATEEXPR_TYPE_NAME: &CStr =  c"VerylogStateExpr";
 const CMPEXPR_TYPE_NAME: &CStr =  c"VerylogCmpExpr";
 const STATEMENT_TYPE_NAME: &CStr =  c"VerylogStatement";
+const STATEMENTVEC_TYPE_NAME: &CStr =  c"VerylogStatementVec";
 
 struct Unit {
     decl: FunctionDecl,
     state: Vec<(Ident,Type)>,
-    statements: Vec<Statement>,
+    statements: Option<Vec<Statement>>,
     desc: Vec<StateDesc>
 }
 
@@ -25,7 +26,7 @@ fn check_unit(lua: &LuaState, i: i32) -> &Unit {
 	unsafe { lua.check_full_userdata::<Unit>(i, UNIT_TYPE_NAME) }
 }
 
-fn check_unit_mut(lua: &mut LuaState, i: i32) -> &mut Unit {
+fn check_unit_mut(lua: &LuaState, i: i32) -> &mut Unit {
 	unsafe { lua.check_full_userdata::<Unit>(i, UNIT_TYPE_NAME) }
 }
 
@@ -43,7 +44,7 @@ extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
     let mut unit = Unit{
         decl: FunctionDecl { name: name, params: params, ret_type: Type::Wire },
         state: Vec::new(),
-        statements: Vec::new(),
+        statements: None,
         desc: Vec::new()
     };
 
@@ -325,6 +326,10 @@ fn check_statement(lua: &LuaState, i: i32) -> &Statement {
 	unsafe { lua.check_full_userdata::<Statement>(i, STATEMENT_TYPE_NAME) }
 }
 
+fn check_stmtvec(lua: &LuaState, i: i32) -> &mut Vec<Statement> {
+	unsafe { lua.check_full_userdata::<Vec<Statement>>(i, STATEMENTVEC_TYPE_NAME) }
+}
+
 extern "C-unwind" fn create_statement_vardecl(mut lua: LuaState) -> AmountReturned {
     let ident = Ident::new(lua.check_string(1));
     let tp = check_type(&lua, 2);
@@ -362,7 +367,7 @@ extern "C-unwind" fn create_statement_seqassign(mut lua: LuaState) -> AmountRetu
     let ident = Ident::new(lua.check_string(1));
     let expr = check_expr(&lua, 2);
 
-    let exp = Statement::Assign(ident.clone(), expr.clone());
+    let exp = Statement::SeqAssign(ident.clone(), expr.clone());
 
     lua.new_full_userdata::<Statement>(exp);
 
@@ -376,16 +381,7 @@ extern "C-unwind" fn create_statement_seqassign(mut lua: LuaState) -> AmountRetu
 
 extern "C-unwind" fn create_statement_if(mut lua: LuaState) -> AmountReturned {
     let cmp = check_cmpexpr(&lua, 1).clone();
-
-    let mut body: Vec<Statement> = Vec::new();
-
-    let idx = 2;
-    lua.push_nil();
-    while lua.next(idx) {
-        body.push(check_statement(&lua, -2).clone());
-        lua.pop(1);
-    }
-
+    let body = check_stmtvec(&lua, 2).clone();
     let exp = Statement::IfStmt(cmp, body, None);
 
     lua.new_full_userdata::<Statement>(exp);
@@ -413,25 +409,40 @@ extern "C-unwind" fn create_statement_return(mut lua: LuaState) -> AmountReturne
 	lua.return_any(1)
 }
 
-extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
-    println!("[rust] registered an assignment into rust");
+extern "C-unwind" fn create_stmtvec(mut lua: LuaState) -> AmountReturned {
+    lua.new_full_userdata::<Vec<Statement>>(Vec::new());
+
+	if lua.new_userdata_metatable(STATEMENTVEC_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Vec<Statement>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn push_stmtvec(lua: LuaState) -> AmountReturned {
+    let vec = check_stmtvec(&lua, 1);
+    let stmt = check_statement(&lua, 2);
+
+    vec.push(stmt.clone());
+
+	lua.return_nil()
+}
+
+extern "C-unwind" fn register_impl(mut lua: LuaState) -> AmountReturned {
+    let vec = check_stmtvec(&lua, 2);
+    let unit = check_unit_mut(&lua, 1);
+
+    unit.statements = Some(vec.clone());
 
 	lua.return_nil()
 }
 
 extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
-    println!("[rust] registered an assignment into rust");
-
     let id = Ident::new(lua.check_string(2));
     let expr = check_expr(&lua, 3).clone();
     let sexpr = check_stateexpr(&lua, 4).clone();
-    let unit = check_unit_mut(&mut lua, 1);
-
-    dbg!(StateDesc {
-        name: id.clone(),
-        return_expr: expr.clone(),
-        transition: sexpr.clone()
-    });
+    let unit = check_unit_mut(&lua, 1);
 
     unit.desc.push(StateDesc {
         name: id,
@@ -443,14 +454,17 @@ extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
 }
 
 extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
-    let unit = check_unit_mut(&mut lua, 1);
+    let unit = check_unit_mut(&lua, 1);
     println!("[rust] verifying unit {}", unit.decl.name.name);
 
     let elem = Element::StatefulFunction(
         unit.decl.clone(),
         unit.state.clone(),
-        unit.statements.clone(),
-        unit.desc.clone());
+        unit.statements.clone().expect("need an implementation to verify!"),
+        unit.desc.clone()
+    );
+
+    dbg!(elem);
 
     println!("[rust] okay rust nerds, here is the ast element which will eventually have everything u need. knock yourself out c:");
 
@@ -490,6 +504,8 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_statement_seqassign,
         create_statement_if,
         create_statement_return,
-        register_assign
+        create_stmtvec,
+        register_impl,
+        push_stmtvec
     ])
 }

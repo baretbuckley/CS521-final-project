@@ -241,33 +241,37 @@ local initialization_parser = init -> {
 local comberr = 'cannot combinatorially assign to the same location more than once'
 
 -- Statement
-local implementation_parser = unit -> {
+local implementation_parser = |unit, scope| -> {
   -- "let" id ":" Type "=" Expr
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
-    assert(not unit.comb_assignments[id], comberr)
+    assert(not scope.comb_assignments[id], comberr)
 
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
-    unit.comb_assignments[id] = assign_exp
+    scope.comb_assignments[id] = assign_exp
 
-    print('\tassigning', lhs, 'to', rhs, 'combinatorially')
     return true
   end,
   -- id "=" Expr (combinatorial assignment)
   [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
-    assert(not unit.comb_assignments[id], comberr)
+    assert(not scope.comb_assignments[id], comberr)
 
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
-    unit.comb_assignments[id] = assign_exp
+    scope.comb_assignments[id] = assign_exp
 
-    print('\tassigning', id, 'to', exp, 'combinatorially')
     return true
   end,
   -- id ":=" Expr (sequential assignment)
   [mk(GR.ident, ':=', GR.ident, ';')] = |id, exp| -> do
-    unit.seq_assignments[id] = exp
-    print('\tassigning', id, 'to', exp, 'sequentially')
+    local assign_exp = {}
+    recurse_chunk(expr_parser(assign_exp, unit.args), exp)
+    scope.seq_assignments[id] = assign_exp
+
+    verylog.push_stmtvec(scope.stmts,
+      verylog.create_statement_seqassign(id, assign_exp.node)
+    )
+
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}"
@@ -292,7 +296,7 @@ local implementation_parser = unit -> {
     local ret_exp = {}
     recurse_chunk(expr_parser(ret_exp, unit.args), ret)
 
-    table.insert(unit.stmts, verylog.create_statement_return(ret_exp.node))
+    verylog.push_stmtvec(scope.stmts, verylog.create_statement_return(ret_exp.node))
     
     return true
   end
@@ -349,7 +353,6 @@ local state_desc_parser = unit -> {
     tfns.expr, tfns.state_expr = {}, {} -- (input -> Expr), (input -> StateExpr)
     recurse_chunk(expr_parser(tfns.expr, unit.args), expr) -- must be same type as return type
     chunk(state_expr_parser(tfns.state_expr, unit.args), state_expr)
-    print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
     assert(tfns.expr.node and tfns.state_expr.node)
     
@@ -364,8 +367,6 @@ local declaration_parser = {
   [GR.ident] = keyword -> ({
     declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] =
     |name, params, ret, state| -> do
-      print('[declared]', name, params, ret)
-
       local args, rettp, state = {}, {}, {}
       chunk(arguments_parser(args), params:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
@@ -377,20 +378,19 @@ local declaration_parser = {
     end },
     implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
       assert(units[name], fmt('unit `%s` must be declared before being implemented', name))
-      print('[implementation]', name)
 
-      units[name].seq_assignments = {}
-      units[name].comb_assignments = {}
-      units[name].stmts = {}
+      local scope = { seq_assignments = {}, comb_assignments = {}, stmts = verylog.create_stmtvec() }
+      units[name].scope = scope
 
-      chunk(implementation_parser(units[name]), body:sub(2,-2))
+      chunk(implementation_parser(units[name], scope), body:sub(2,-2))
+
+      verylog.register_impl(units[name].verifier, scope.stmts)
 
       return true
     end },
     describe = { [mk(GR.ident, 'with', GR.args, GR.body)] =
     |name, init_state, body| -> do -- stateful
       assert(units[name], fmt('unit `%s` must be declared before being defined', name))
-      print('[description]', name)
 
       local init = {}
       chunk(initialization_parser(init), init_state:sub(2,-2)..',')
@@ -401,7 +401,6 @@ local declaration_parser = {
       return true
     end, [mk(GR.ident, GR.body)] = |name, body| -> do -- stateless
       assert(units[name], fmt('unit `%s` must be declared before being defined', name))
-      print('[description]', name)
 
       units[name].desc = { transitions = {} }
       chunk(state_desc_parser(units[name]), body:sub(2,-2))
