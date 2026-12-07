@@ -330,13 +330,22 @@ extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
+    let id = Ident::new(lua.check_string(2));
+    let expr = check_expr(&lua, 3).clone();
+    let sexpr = check_stateexpr(&lua, 4).clone();
     let unit = check_unit_mut(&mut lua, 1);
 
-//    StateDesc {
-//        name: Ident,
-//        return_expr: Expr<Term>,
-//        transition: StateExpr
-//    }
+    dbg!(StateDesc {
+        name: id.clone(),
+        return_expr: expr.clone(),
+        transition: sexpr.clone()
+    });
+
+    unit.desc.push(StateDesc {
+        name: id,
+        return_expr: expr,
+        transition: sexpr
+    });
 
 	lua.return_nil()
 }

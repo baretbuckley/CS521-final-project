@@ -102,7 +102,7 @@ function cmp_parser(expr, scope)
       expr.binop = op
       expr.lhs = lexp
       expr.rhs = rexp
-      print(inspect(expr),l,r)
+      --print(inspect(expr),l,r)
       expr.node = verylog.create_cmpexpr_cmp(lexp.node, expr.binop, rexp.node)
     end
 
@@ -114,7 +114,7 @@ function cmp_parser(expr, scope)
     {mk(GR.args,'$'), cmp -> do
       expr.sub = {}
       recurse_chunk(cmp_parser(expr.sub, scope), cmp:sub(2,-2))
-      print(inspect(expr))
+      --print(inspect(expr))
 
       expr.node = expr.sub.node
       return true
@@ -309,9 +309,8 @@ local function state_expr_parser(unit, state)
       assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
       unit.node = verylog.create_stateexpr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
       
-      print(inspect(unit))
+      --print(inspect(unit))
 
-      print('meowmeowmeow')
       return true
     end,
     -- StateExpr "|" StateExpr  (optional)
@@ -350,12 +349,9 @@ local state_desc_parser = unit -> {
     chunk(state_expr_parser(tfns.state_expr, unit.args), state_expr)
     print('\tasserting that', id, 'when invoked with', expr, 'transitions to state', state_expr)
 
-    --assert(tfns.expr.node)
-    --assert(tfns.state_expr.node)
+    assert(tfns.expr.node and tfns.state_expr.node)
     
-    --verylog.register_transition(unit.verifier, )
-
-    --unit.rettp
+    verylog.register_transition(unit.verifier, id, tfns.expr.node, tfns.state_expr.node)
 
     unit.desc[id] = tfns
     return true
