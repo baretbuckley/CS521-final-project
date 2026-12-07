@@ -13,12 +13,11 @@ const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
 const STATEEXPR_TYPE_NAME: &CStr =  c"VerylogStateExpr";
 const CMPEXPR_TYPE_NAME: &CStr =  c"VerylogCmpExpr";
 const STATEMENT_TYPE_NAME: &CStr =  c"VerylogStatement";
-const STATEMENTVEC_TYPE_NAME: &CStr =  c"VerylogStatementVec";
 
 struct Unit {
     decl: FunctionDecl,
     state: Vec<(Ident,Type)>,
-    statements: Option<Vec<Statement>>,
+    statements: Vec<Statement>,
     desc: Vec<StateDesc>
 }
 
@@ -30,21 +29,36 @@ fn check_unit_mut(lua: &LuaState, i: i32) -> &mut Unit {
 	unsafe { lua.check_full_userdata::<Unit>(i, UNIT_TYPE_NAME) }
 }
 
+fn check_type(lua: &LuaState, i: i32) -> &Type {
+	unsafe { lua.check_full_userdata::<Type>(i, TYPE_TYPE_NAME) }
+}
+
 extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
     let mut params: Vec<(Ident, Type)> = Vec::new();
     let name = Ident::new(lua.check_string(1));
+    let ret_type = check_type(&lua, 4).clone();
 
     let idx = 2;
     lua.push_nil();
     while lua.next(idx) {
-        params.push((Ident::new(lua.check_string(-2)), Type::Wire));
+        let tp = check_type(&lua, -1).clone();
+        params.push((Ident::new(lua.check_string(-2)), tp));
+        lua.pop(1);
+    }
+
+    let mut state: Vec<(Ident, Type)> = Vec::new();
+    let idx = 3;
+    lua.push_nil();
+    while lua.next(idx) {
+        let tp = check_type(&lua, -1).clone();
+        state.push((Ident::new(lua.check_string(-2)), tp));
         lua.pop(1);
     }
 
     let mut unit = Unit{
-        decl: FunctionDecl { name: name, params: params, ret_type: Type::Wire },
-        state: Vec::new(),
-        statements: None,
+        decl: FunctionDecl { name: name, params: params, ret_type: ret_type },
+        state: state,
+        statements: Vec::new(),
         desc: Vec::new()
     };
 
@@ -82,10 +96,6 @@ extern "C-unwind" fn create_type_wire(mut lua: LuaState) -> AmountReturned {
 	lua.set_metatable(-2);
 
 	lua.return_any(1)
-}
-
-fn check_type(lua: &LuaState, i: i32) -> &Type {
-	unsafe { lua.check_full_userdata::<Type>(i, TYPE_TYPE_NAME) }
 }
 
 extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
@@ -326,10 +336,6 @@ fn check_statement(lua: &LuaState, i: i32) -> &Statement {
 	unsafe { lua.check_full_userdata::<Statement>(i, STATEMENT_TYPE_NAME) }
 }
 
-fn check_stmtvec(lua: &LuaState, i: i32) -> &mut Vec<Statement> {
-	unsafe { lua.check_full_userdata::<Vec<Statement>>(i, STATEMENTVEC_TYPE_NAME) }
-}
-
 extern "C-unwind" fn create_statement_vardecl(mut lua: LuaState) -> AmountReturned {
     let ident = Ident::new(lua.check_string(1));
     let tp = check_type(&lua, 2);
@@ -381,11 +387,34 @@ extern "C-unwind" fn create_statement_seqassign(mut lua: LuaState) -> AmountRetu
 
 extern "C-unwind" fn create_statement_if(mut lua: LuaState) -> AmountReturned {
     let cmp = check_cmpexpr(&lua, 1).clone();
-    let body = check_stmtvec(&lua, 2).clone();
-    let exp = Statement::IfStmt(cmp, body, None);
+    let args = lua.get_top();
 
-    lua.new_full_userdata::<Statement>(exp);
+    let mut body: Vec<Statement> = Vec::new();
+    let idx = 2;
+    lua.push_nil();
+    while lua.next(idx) {
+        let stmt = check_statement(&lua, -1).clone();
+        body.push(stmt);
+        lua.pop(1);
+    }
 
+    if (args > 2) {
+        let mut elsebody: Vec<Statement> = Vec::new();
+
+        let idx = 3;
+        lua.push_nil();
+        while lua.next(idx) {
+            let stmt = check_statement(&lua, -1).clone();
+            elsebody.push(stmt);
+            lua.pop(1);
+        }
+
+        lua.new_full_userdata::<Statement>(Statement::IfStmt(cmp, body, Some(elsebody)));
+    }
+    else {
+        lua.new_full_userdata::<Statement>(Statement::IfStmt(cmp, body, None));
+    }
+    
 	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
 		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
 	}
@@ -409,31 +438,14 @@ extern "C-unwind" fn create_statement_return(mut lua: LuaState) -> AmountReturne
 	lua.return_any(1)
 }
 
-extern "C-unwind" fn create_stmtvec(mut lua: LuaState) -> AmountReturned {
-    lua.new_full_userdata::<Vec<Statement>>(Vec::new());
-
-	if lua.new_userdata_metatable(STATEMENTVEC_TYPE_NAME) {
-		unsafe { lua.set_drop_gc_metamethod::<Vec<Statement>>(); }
-	}
-	lua.set_metatable(-2);
-
-	lua.return_any(1)
-}
-
-extern "C-unwind" fn push_stmtvec(lua: LuaState) -> AmountReturned {
-    let vec = check_stmtvec(&lua, 1);
-    let stmt = check_statement(&lua, 2);
-
-    vec.push(stmt.clone());
-
-	lua.return_nil()
-}
-
 extern "C-unwind" fn register_impl(mut lua: LuaState) -> AmountReturned {
-    let vec = check_stmtvec(&lua, 2);
-    let unit = check_unit_mut(&lua, 1);
-
-    unit.statements = Some(vec.clone());
+    let idx = 2;
+    lua.push_nil();
+    while lua.next(idx) {
+        let stmt = check_statement(&lua, -1).clone();
+        check_unit_mut(&lua, 1).statements.push(stmt);
+        lua.pop(1);
+    }
 
 	lua.return_nil()
 }
@@ -460,7 +472,7 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     let elem = Element::StatefulFunction(
         unit.decl.clone(),
         unit.state.clone(),
-        unit.statements.clone().expect("need an implementation to verify!"),
+        unit.statements.clone(),
         unit.desc.clone()
     );
 
@@ -504,8 +516,6 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_statement_seqassign,
         create_statement_if,
         create_statement_return,
-        create_stmtvec,
-        register_impl,
-        push_stmtvec
+        register_impl
     ])
 }

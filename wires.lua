@@ -69,6 +69,7 @@ local GR = {
 local type_parser = typeinfo -> {
   [mk('wire', '$')] = || -> do
     typeinfo.class = 'wire'
+    typeinfo.node = verylog.create_type_wire()
     return true
   end,
   [mk('reg', '%[', GR.integer, '%]', '$')] = width -> do
@@ -76,6 +77,7 @@ local type_parser = typeinfo -> {
     local ok, w = pcall(tonumber, width)
     if not ok then error('invalid register size', width) end
     typeinfo.width = w
+    typeinfo.node = verylog.create_type_reg(w)
     return true
   end,
 }
@@ -85,7 +87,7 @@ local arguments_parser = args -> {
     local typeinfo = {}
     chunk(type_parser(typeinfo), tp)
 
-    args[name] = typeinfo
+    args[name] = typeinfo.node
     return true
   end,
 }
@@ -171,7 +173,6 @@ function expr_parser(expr, scope)
       end
 
       expr.v = eval(lexp.v, rexp.v)
-      --print(lexp.v, rexp.v, expr.v)
       expr.w = lexp.w
       expr.const = true
       if expr.w then
@@ -246,9 +247,16 @@ local implementation_parser = |unit, scope| -> {
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
     assert(not scope.comb_assignments[id], comberr)
 
+    local vartp = {}
+    chunk(type_parser(vartp), tp)
+
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.comb_assignments[id] = assign_exp
+
+    table.insert(scope.stmts,
+      verylog.create_statement_vardecl(id, vartp.node, assign_exp.node)
+    )
 
     return true
   end,
@@ -260,6 +268,10 @@ local implementation_parser = |unit, scope| -> {
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.comb_assignments[id] = assign_exp
 
+    table.insert(scope.stmts,
+      verylog.create_statement_assign(id, assign_exp.node)
+    )
+
     return true
   end,
   -- id ":=" Expr (sequential assignment)
@@ -268,7 +280,7 @@ local implementation_parser = |unit, scope| -> {
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.seq_assignments[id] = assign_exp
 
-    verylog.push_stmtvec(scope.stmts,
+    table.insert(scope.stmts,
       verylog.create_statement_seqassign(id, assign_exp.node)
     )
 
@@ -279,15 +291,28 @@ local implementation_parser = |unit, scope| -> {
     local pred = {}
     recurse_chunk(expr_parser(pred, unit.args), cmp)
     
-    -- chunk(implementation_parser(), body:sub(2,-2))
+    local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, ifscope), body:sub(2,-2))
+
+    table.insert(scope.stmts,
+      verylog.create_statement_if(pred.node, ifscope.stmts)
+    )
 
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}" "else" "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body, 'else', GR.body)] = |cmp, body_t, body_f| -> do
+    local pred = {}
+    recurse_chunk(expr_parser(pred, unit.args), cmp)
 
-    -- chunk(implementation_parser(), body_t:sub(2,-2))
-    -- chunk(implementation_parser(), body_f:sub(2,-2))
+    local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, ifscope), body_t:sub(2,-2))
+    local elsescope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
+    chunk(implementation_parser(unit, elsescope), body_f:sub(2,-2))
+
+    table.insert(scope.stmts,
+      verylog.create_statement_if(pred.node, ifscope.stmts, elsescope.stmts)
+    )
 
     return true
   end,
@@ -296,7 +321,7 @@ local implementation_parser = |unit, scope| -> {
     local ret_exp = {}
     recurse_chunk(expr_parser(ret_exp, unit.args), ret)
 
-    verylog.push_stmtvec(scope.stmts, verylog.create_statement_return(ret_exp.node))
+    table.insert(scope.stmts, verylog.create_statement_return(ret_exp.node))
     
     return true
   end
@@ -314,8 +339,6 @@ local function state_expr_parser(unit, state)
 
       assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
       unit.node = verylog.create_stateexpr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
-      
-      --print(inspect(unit))
 
       return true
     end,
@@ -366,12 +389,13 @@ local state_desc_parser = unit -> {
 local declaration_parser = {
   [GR.ident] = keyword -> ({
     declare = { [mk(GR.ident, GR.args, '->', GR.glob, 'with', GR.args, ';')] =
-    |name, params, ret, state| -> do
+    |name, params, ret, with| -> do
       local args, rettp, state = {}, {}, {}
       chunk(arguments_parser(args), params:sub(2,-2)..',')
+      chunk(arguments_parser(state), with:sub(2,-2)..',')
       chunk(type_parser(rettp), ret)
 
-      local verifier = verylog.declare_unit(name, args, rettp)
+      local verifier = verylog.declare_unit(name, args, state, rettp.node)
       units[name] = { args=args, rettp=rettp, state=state, verifier=verifier }
 
       return true
@@ -379,7 +403,7 @@ local declaration_parser = {
     implement = { [mk(GR.ident, GR.body)] = |name, body| -> do
       assert(units[name], fmt('unit `%s` must be declared before being implemented', name))
 
-      local scope = { seq_assignments = {}, comb_assignments = {}, stmts = verylog.create_stmtvec() }
+      local scope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
       units[name].scope = scope
 
       chunk(implementation_parser(units[name], scope), body:sub(2,-2))
