@@ -220,7 +220,7 @@ function expr_parser(expr, scope)
       return true
     end},
     {mk(GR.ident)..'%s*$', ident -> do
-      assert(scope[ident], 'Unknown identifier: '..ident)
+      --assert(scope[ident], 'Unknown identifier: '..ident)
       expr.ref = ident
       expr.node = verylog.create_expr_ident(expr.ref)
       return true
@@ -241,40 +241,39 @@ local initialization_parser = init -> {
 local comberr = 'cannot combinatorially assign to the same location more than once'
 
 -- Statement
-local implementation_parser = impl -> {
+local implementation_parser = unit -> {
   -- "let" id ":" Type "=" Expr
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
-    assert(not impl.comb_assignments[id], comberr)
+    assert(not unit.comb_assignments[id], comberr)
 
     local assign_exp = {}
-    recurse_chunk(expr_parser(assign_exp), exp)
-    impl.comb_assignments[id] = assign_exp
+    recurse_chunk(expr_parser(assign_exp, unit.args), exp)
+    unit.comb_assignments[id] = assign_exp
 
     print('\tassigning', lhs, 'to', rhs, 'combinatorially')
     return true
   end,
   -- id "=" Expr (combinatorial assignment)
   [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
-    assert(not impl.comb_assignments[id], comberr)
+    assert(not unit.comb_assignments[id], comberr)
 
     local assign_exp = {}
-    recurse_chunk(expr_parser(assign_exp), exp)
-    impl.comb_assignments[id] = assign_exp
+    recurse_chunk(expr_parser(assign_exp, unit.args), exp)
+    unit.comb_assignments[id] = assign_exp
 
     print('\tassigning', id, 'to', exp, 'combinatorially')
     return true
   end,
   -- id ":=" Expr (sequential assignment)
   [mk(GR.ident, ':=', GR.ident, ';')] = |id, exp| -> do
-    impl.seq_assignments[id] = exp
+    unit.seq_assignments[id] = exp
     print('\tassigning', id, 'to', exp, 'sequentially')
     return true
   end,
   -- "if" Cmp "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body)] = |cmp, body| -> do
-
     local pred = {}
-    recurse_chunk(expr_parser(pred), cmp)
+    recurse_chunk(expr_parser(pred, unit.args), cmp)
     
     -- chunk(implementation_parser(), body:sub(2,-2))
 
@@ -290,8 +289,11 @@ local implementation_parser = impl -> {
   end,
   -- "return" Expr
   [mk('return', GR.glob, ';')] = ret -> do
-    impl.returns = ret
-    print('\treturning from implementation with', ret)
+    local ret_exp = {}
+    recurse_chunk(expr_parser(ret_exp, unit.args), ret)
+
+    table.insert(unit.stmts, verylog.create_statement_return(ret_exp.node))
+    
     return true
   end
 }
@@ -377,8 +379,11 @@ local declaration_parser = {
       assert(units[name], fmt('unit `%s` must be declared before being implemented', name))
       print('[implementation]', name)
 
-      units[name].impl = { seq_assignments = {} }
-      chunk(implementation_parser(units[name].impl), body:sub(2,-2))
+      units[name].seq_assignments = {}
+      units[name].comb_assignments = {}
+      units[name].stmts = {}
+
+      chunk(implementation_parser(units[name]), body:sub(2,-2))
 
       return true
     end },
