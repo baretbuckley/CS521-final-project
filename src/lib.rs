@@ -12,6 +12,7 @@ const TYPE_TYPE_NAME: &CStr =  c"VerylogType";
 const EXPR_TYPE_NAME: &CStr =  c"VerylogExpr";
 const STATEEXPR_TYPE_NAME: &CStr =  c"VerylogStateExpr";
 const CMPEXPR_TYPE_NAME: &CStr =  c"VerylogCmpExpr";
+const STATEMENT_TYPE_NAME: &CStr =  c"VerylogStatement";
 
 struct Unit {
     decl: FunctionDecl,
@@ -82,12 +83,12 @@ extern "C-unwind" fn create_type_wire(mut lua: LuaState) -> AmountReturned {
 	lua.return_any(1)
 }
 
-fn check_type(lua: &LuaState) -> &Type {
-	unsafe { lua.check_full_userdata::<Type>(1, TYPE_TYPE_NAME) }
+fn check_type(lua: &LuaState, i: i32) -> &Type {
+	unsafe { lua.check_full_userdata::<Type>(i, TYPE_TYPE_NAME) }
 }
 
 extern "C-unwind" fn create_expr_literal(mut lua: LuaState) -> AmountReturned {
-    let tp = check_type(&lua);
+    let tp = check_type(&lua, 1);
     let v = lua.check_integer(2);
     let exp = Expr::<Term>::Term(ast::Term::Literal(Literal{tp: tp.clone(), v: v as u32}));
 
@@ -320,6 +321,97 @@ extern "C-unwind" fn create_stateexpr_ternary(mut lua: LuaState) -> AmountReturn
 	lua.return_any(1)
 }
 
+fn check_statement(lua: &LuaState, i: i32) -> &Statement {
+	unsafe { lua.check_full_userdata::<Statement>(i, STATEMENT_TYPE_NAME) }
+}
+
+extern "C-unwind" fn create_statement_vardecl(mut lua: LuaState) -> AmountReturned {
+    let ident = Ident::new(lua.check_string(1));
+    let tp = check_type(&lua, 2);
+    let expr = check_expr(&lua, 3);
+
+    let exp = Statement::VarDecl(ident.clone(), tp.clone(), expr.clone());
+
+    lua.new_full_userdata::<Statement>(exp);
+
+	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_statement_assign(mut lua: LuaState) -> AmountReturned {
+    let ident = Ident::new(lua.check_string(1));
+    let expr = check_expr(&lua, 2);
+
+    let exp = Statement::Assign(ident.clone(), expr.clone());
+
+    lua.new_full_userdata::<Statement>(exp);
+
+	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_statement_seqassign(mut lua: LuaState) -> AmountReturned {
+    let ident = Ident::new(lua.check_string(1));
+    let expr = check_expr(&lua, 2);
+
+    let exp = Statement::Assign(ident.clone(), expr.clone());
+
+    lua.new_full_userdata::<Statement>(exp);
+
+	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_statement_if(mut lua: LuaState) -> AmountReturned {
+    let cmp = check_cmpexpr(&lua, 1).clone();
+
+    let mut body: Vec<Statement> = Vec::new();
+
+    let idx = 2;
+    lua.push_nil();
+    while lua.next(idx) {
+        body.push(check_statement(&lua, -2).clone());
+        lua.pop(1);
+    }
+
+    let exp = Statement::IfStmt(cmp, body, None);
+
+    lua.new_full_userdata::<Statement>(exp);
+
+	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
+extern "C-unwind" fn create_statement_return(mut lua: LuaState) -> AmountReturned {
+    let expr = check_expr(&lua, 1);
+
+    let exp = Statement::Return(expr.clone());
+
+    lua.new_full_userdata::<Statement>(exp);
+
+	if lua.new_userdata_metatable(STATEMENT_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Statement>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
 
 extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
@@ -330,13 +422,22 @@ extern "C-unwind" fn register_assign(lua: LuaState) -> AmountReturned {
 extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
     println!("[rust] registered an assignment into rust");
 
+    let id = Ident::new(lua.check_string(2));
+    let expr = check_expr(&lua, 3).clone();
+    let sexpr = check_stateexpr(&lua, 4).clone();
     let unit = check_unit_mut(&mut lua, 1);
 
-//    StateDesc {
-//        name: Ident,
-//        return_expr: Expr<Term>,
-//        transition: StateExpr
-//    }
+    dbg!(StateDesc {
+        name: id.clone(),
+        return_expr: expr.clone(),
+        transition: sexpr.clone()
+    });
+
+    unit.desc.push(StateDesc {
+        name: id,
+        return_expr: expr,
+        transition: sexpr
+    });
 
 	lua.return_nil()
 }
@@ -384,6 +485,11 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_stateexpr_any,
         register_transition,
         // implementation
+        create_statement_vardecl,
+        create_statement_assign,
+        create_statement_seqassign,
+        create_statement_if,
+        create_statement_return,
         register_assign
     ])
 }
