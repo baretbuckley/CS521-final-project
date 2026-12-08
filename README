@@ -27,9 +27,15 @@ The verifier unit and parser are modular and theoretically interchangeable.
 
 Work allocations:
 
-Xavier: Parser and AST construction (ast.rs, lib.rs)
 Baret: AST Interpreter, syntax rewrites, automata construction (auto_function/)
+Xavier: Parser, initial simplification, and AST construction (wires.lua, lib.rs)
 Joe: NDFA (spec automata) construction and bitvec stuff (+ equivalence) (ndfa.rs, bitvec.rs)
 Brandon: Automata checking equivalence (ndfa.rs)
 
 --------------------
+
+Examples:
+
+examples/traffic.wires demonstrates an example of a large internal state set
+which conforms to the specification of a small explicitly specified state set
+using automata equivalence.
