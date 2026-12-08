@@ -11,6 +11,7 @@ use super::the_evaluator::evaluate;
 
 /// FuncParamIter maintains internal function state for emulating
 /// function over whole parameter space to access transitions and outputs.
+#[derive(Clone)]
 pub struct FuncParamIter<'a> {
     func: &'a Function,
     state: bv::BitVec,

@@ -24,7 +24,7 @@ pub trait Automata<Condition, O:Eq> {
     /// states it transitions to
     /// The automata output is based on state the transition comes from and the specified condition
     fn get_transitions<'a>(&'a self, from: StateID)
-        -> impl Iterator<Item=(Condition, O, impl IntoIterator<Item=StateID>)>;
+        -> impl Iterator<Item=(Condition, O, impl Clone+IntoIterator<Item=StateID>)>;
 
     /// Apply a condition onto a state in the automata
     /// If it isn't a valid condition None is returned
