@@ -1,6 +1,6 @@
 use crate::ast::{Element, StateDesc, Ident, Type};
-use super::ndfa::{NDFA, Transition};
-use super::{Automata, StateID};
+use crate::automata::ndfa::{NDFA, Transition};
+use crate::automata::{Automata, StateID};
 use std::collections::HashMap;
 use crate::bitvec::BitVec;
 use eval::*;
@@ -51,7 +51,7 @@ pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
 
             let in_state = states.get(name).unwrap();
             
-            for param_state in 0..size_all_params {
+            for param_state in 0..size_all_params+1 {
                 let ret = eval_return(
                     &BitVec::from(param_state as u64),
                     &param_info,

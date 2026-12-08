@@ -2,6 +2,7 @@ use std::iter;
 use std::ops::{Index, IndexMut};
 use std::convert::{From, Into};
 
+#[derive(Debug)]
 pub struct BitVec {
     contents: Vec<bool>
 }
@@ -137,7 +138,7 @@ impl Into<u64> for BitVec {
 }
 
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub struct BitSlice<'a> {
     slice: &'a [bool]
 }
@@ -168,7 +169,7 @@ impl<'a> BitSlice<'a> {
             if (self.slice[i]) {val |= 1_u64 << 63};
             val >>= 1;
         }
-        val >> 64-used_len // If any bits are unused, they be on the LSB side, we need to change that
+        val >> 63-used_len // If any bits are unused, they be on the LSB side, we need to change that
     }
 }
 

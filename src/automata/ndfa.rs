@@ -3,6 +3,7 @@ use smallvec::SmallVec;
 use group_by::group_by;
 use std::hash::Hash;
 
+#[derive(Debug)]
 pub(crate) struct Transition<I: Eq, O: Eq> {
     pub(crate) from: StateID,
     pub(crate) to: StateID,
@@ -16,6 +17,7 @@ pub(crate) struct NDFAIterator<'a, I: Eq + Hash + Clone, O: Eq> {
     index: usize
 }
 
+#[derive(Debug)]
 pub(crate) struct NDFA<I: Eq + Hash + Clone, O: Eq> {
     pub(crate) transitions: Vec<Transition<I, O>>,
 }

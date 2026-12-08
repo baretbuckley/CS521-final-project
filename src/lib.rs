@@ -2,6 +2,7 @@
 use low_luajit::{AmountReturned, LuaState, reg};
 use crate::ast::*;
 use std::ffi::CStr;
+use crate::automata::generate::generate_ndfa;
 
 mod automata;
 mod ast;
@@ -476,9 +477,11 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
         unit.desc.clone()
     );
 
-    dbg!(elem);
+    dbg!(&elem);
 
     println!("[rust] okay rust nerds, here is the ast element which will eventually have everything u need. knock yourself out c:");
+
+    dbg!(generate_ndfa(&elem));
 
 	lua.return_none()
 }
