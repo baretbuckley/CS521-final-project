@@ -1,8 +1,13 @@
-use super::{StateID, Automata};
+use super::{StateID, Automata, auto_function::AutoFunction};
 use smallvec::SmallVec;
 use group_by::group_by;
 use std::{collections::{HashMap, btree_map::Keys}, hash::Hash, path::Component::CurDir, thread::current};
+/**
+ * The structure and methods for an NDFA
+*/
 
+/// Holds a transition from a state to a state on a
+/// given input which should return a given output
 #[derive(Debug)]
 pub(crate) struct Transition<I: Eq, O: Eq> {
     pub(crate) from: StateID,
@@ -11,28 +16,35 @@ pub(crate) struct Transition<I: Eq, O: Eq> {
     pub(crate) output: O
 }
 
+/// An iterator over the transitions of an NDFA state
 pub(crate) struct NDFAIterator<'a, I: Eq + Hash + Clone, O: Eq> {
     ndfa: &'a NDFA<I, O>,
     state: StateID,
     index: usize
 }
 
+/// Holds a set of transitions
 #[derive(Debug)]
 pub(crate) struct NDFA<I: Eq + Hash + Clone, O: Eq> {
     pub(crate) transitions: Vec<Transition<I, O>>,
 }
 
 impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
+    /// Don't call this, there is no start state.
+    /// If you want a start state use the `get_states` function.
     fn start_state(&self) -> StateID {
         panic!("Just pick one, don't call this");
     }
 
+    /// Returns a transition iterator for the given state
     fn get_transitions<'a>(&'a self, from: StateID)
         -> impl Iterator<Item=(I, O, impl IntoIterator<Item=StateID>)>
     {
         NDFAIterator{ ndfa: self, state: from, index: 0 }
     }
 
+    /// Takes a state and an input and returns the state(s)
+    /// that that combination transitions to
     fn apply_transition(&self, from: StateID, by: I)
         -> Option<SmallVec<[StateID; 4]>>
     {
@@ -47,6 +59,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
 }
 
 impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
+    /// Gives a vec of all states
     pub fn get_states(&self) -> Vec<StateID> {
         self.transitions.iter()
             .map(|tr| Vec::from([tr.from, tr.to]))
@@ -56,69 +69,80 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
             })
     }
 
-    pub fn eq(&self, dfa: NDFA<I, O>) -> bool {
-        let mut next_stack: Vec<StateID> = vec![];
+    /**
+     * Tests the equality between this NDFA and an AutoFunction DFA
+     */
+    pub fn test_eq(&self, other: AutoFunction) -> bool {
         
         for self_start_state in self.get_states() {
-            
+            // Mapping of state ids between two automatas
             let mut mapping: HashMap<StateID, Vec<StateID>> = HashMap::new();
+            let mut next_stack: Vec<StateID> = vec![self_start_state];
+            let mut visited_self: Vec<StateID> = vec![];
             // DFS until differing transitions are found
-            next_stack.push(self_start_state);
             while !next_stack.is_empty() {
                 let top = match(next_stack.pop()) {
                     Some(s) => s,
                     _ => panic!("somehow, the top of the next_stack was empty")
                 };
+                // if visited_self.contains(&top) {continue}
+                visited_self.push(top);
+                
+                let mut self_all_visited = true;
+                for next_transition in self.get_transitions(top) {
+                    for next_state in next_transition.2.into_iter() {
+                        if !visited_self.contains(&next_state) {
+                            self_all_visited = false;
+                        }
+                    }
+                }
                 for self_to in self.get_transitions(top) {
-                    let mut other_next = vec![dfa.get_states()[0]];
                     let to_states: Vec<_> = self_to.2.into_iter().collect();
+                    let mut other_next = vec![other.start_state()];
+                    let mut visited_other: Vec<StateID> = vec![];
                     while !other_next.is_empty() {
-                        let current_other_next = match(other_next.pop()) {
+                        let other_top = match(other_next.pop()) {
                             Some(s) => s,
                             _ => panic!("somehow, the top of the other_next stack was empty")
                         };
-
-                        if mapping.contains_key(&current_other_next) {
-                            match mapping.get_mut(&current_other_next) {
+                        // if visited_other.contains(&current_other_next) {continue}
+                        visited_other.push(other_top);
+                        
+                        if mapping.contains_key(&other_top) {
+                            match mapping.get_mut(&other_top) {
                                 Some(v) => v.push(top),
                                 None => ()
                             }
                         } else {
-                            mapping.insert(current_other_next, vec![top]);
-                        }
-                        
-                        // Check if all states in both this and the other dfa have been visited
-                        let mut all_seen = true;
-                        for s in self.get_states() {
-                            let mut seen = false;
-                            for k in mapping.keys() {
-                                if s == k.clone() {
-                                    seen = true;
-                                }
-                            }
-                            if !seen {all_seen = false}
+                            mapping.insert(other_top, vec![top]);
                         }
 
-                        for s in dfa.get_states() {
-                            let mut seen = false;
-                            // Check if each of the states in the dfa are mapped to
-                            for k in mapping.keys() {
-                                if mapping[k].contains(&s) {
-                                    seen = true;
+                        let mut other_all_visited = true;
+                        for next_transition in self.get_transitions(other_top) {
+                            for next_state in next_transition.2.into_iter() {
+                                if !visited_self.contains(&next_state) {
+                                    other_all_visited = false;
                                 }
                             }
-                            if !seen {all_seen = false}
                         }
-                        if all_seen {return true}
+
+                        if self_all_visited && other_all_visited {
+                            println!("visited_self: {:?}\n visited_other: {:?}\n", visited_self, visited_other, );
+                            return true
+                        } 
                         
-                        for other_to in self.get_transitions(current_other_next) {
+                        for other_to in self.get_transitions(other_top) {
                             // If top transitions are over the same symbol
                             if self_to.0 == other_to.0 {
                                 for s in to_states.iter() {
-                                    next_stack.push(s.clone());
+                                    if !visited_self.contains(s) {
+                                        next_stack.push(s.clone());
+                                    }
                                 }
                                 for s in other_to.2 {
-                                    other_next.push(s);
+                                    if !visited_other.contains(&s) {
+                                        other_next.push(s);
+                                    }
                                 }
                             }
                         }
@@ -133,6 +157,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
 impl<'a, I: Eq + Hash + Clone, O: Eq + Copy> Iterator for NDFAIterator<'a, I, O> {
     type Item = (I, O, Vec<StateID>);
     
+    /// Returns the next transition if any
     fn next(&mut self) -> Option<Self::Item> {
         let filtered = self.ndfa.transitions.iter()
             .filter(|tr| tr.from == self.state).collect::<Vec<_>>();
