@@ -72,6 +72,8 @@ impl<'a> Iterator for FuncParamIter<'a> {
             &mut self.temps_cached
         );
 
+        let param_u64 = self.param.as_u64();
+
         self.param.add(1);
         if !self.param.any() {self.end = true;} // If parameter space overflowed we no we reached end of iteration
         
@@ -82,6 +84,6 @@ impl<'a> Iterator for FuncParamIter<'a> {
         }
 
 
-        Some((self.param.as_u64(), val.val, [StateID(self.next_state.as_u64())]))
+        Some((param_u64, val.val, [StateID(self.next_state.as_u64())]))
     }
 }

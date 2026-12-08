@@ -39,7 +39,7 @@ fn store_value(
                 panic!("Value width is larger than bus width found {} be we demand {}", val.width(), (to-from+1));
             }
             for i in 0..(to-from+1) {
-                state_space[(from + i) as usize] = val.val & (1 << i) != 0;
+                state_space[(from + i) as usize] = (val.val & (1 << i)) != 0;
             }
         }
     }
@@ -159,11 +159,13 @@ pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSli
             &state, next_state,
         );
     }
+    
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }
 
 
 /// Evaluate just for the return expression without evaluating next state
 pub fn evaluate_just_return(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
+
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }
