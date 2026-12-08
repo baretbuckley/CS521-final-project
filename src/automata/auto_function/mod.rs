@@ -50,7 +50,8 @@ impl Automata<u64, u64> for AutoFunction {
         FuncParamIter::new_from(&self.func, from.0)
     }
 
-    /// Apply transition 
+    /// Apply apply transition to state, returns next state
+    /// transitoins is guaranteed to by Some(smallvec![next_state])
     fn apply_transition(self: &Self, from: StateID, by: u64)
         -> Option<SmallVec<[StateID;4]>> {
         Some(smallvec![StateID(FuncParamIter::new_from(&self.func, from.0).eval_condition(from.0, by))])

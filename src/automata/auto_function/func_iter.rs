@@ -1,5 +1,5 @@
 
-// use super::function_sim;
+//! Iterator for simulating stateful function over input space
 
 use crate::automata::StateID;
 use crate::automata::auto_function::the_evaluator::evaluate_just_return;
@@ -9,6 +9,8 @@ use super::function_sim::Function;
 use super::the_evaluator::evaluate;
 
 
+/// FuncParamIter maintains internal function state for emulating
+/// function over whole parameter space to access transitions and outputs.
 pub struct FuncParamIter<'a> {
     func: &'a Function,
     state: bv::BitVec,
@@ -20,6 +22,9 @@ pub struct FuncParamIter<'a> {
 }
 
 impl<'a> FuncParamIter<'a> {
+    /// Construct iterator around a given function at a specified state
+    /// Allocates and maintains internal variable state 
+    /// Internal state representation must not exceed 64 bits of statespace
     pub fn new_from(func: &'a Function, state: u64) -> Self {
         if func.state_size > 64 {panic!("Function iterator does not support state sizes over 64 bits")}
         FuncParamIter {
@@ -33,6 +38,7 @@ impl<'a> FuncParamIter<'a> {
         }
     }
 
+    /// Helper function for utalizing iterator to get output of arbitrary input/conditions
     pub fn eval_condition(&mut self, state: u64, condition: u64) -> u64 {
         self.state.copy_from_u64(state);
         self.param.copy_from_u64(condition);
@@ -50,6 +56,9 @@ impl<'a> FuncParamIter<'a> {
 impl<'a> Iterator for FuncParamIter<'a> {
     type Item = (u64, u64, [StateID;1]);
 
+    /// Iterate function results in format (parameter, return, [next state])
+    /// in case of multiple parameters or state variables, values are compressed 
+    /// into bitvec < 64 bits
     fn next(&mut self) -> Option<Self::Item> {
         if self.end {return None;}
         
@@ -63,8 +72,10 @@ impl<'a> Iterator for FuncParamIter<'a> {
         );
 
         self.param.add(1);
-        if !self.param.any() {self.end = true;}
+        if !self.param.any() {self.end = true;} // If parameter space overflowed we no we reached end of iteration
         
+        // iterator caches values to prevent re-evaluating local variables
+        // this needs to be reset before next call
         for cache in self.temps_cached.iter_mut() {
             *cache = false;
         }
