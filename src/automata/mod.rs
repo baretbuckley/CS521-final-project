@@ -4,7 +4,6 @@ All code to generate and use automata, includes the `Automata` trait and impleme
 
 use smallvec::{SmallVec, smallvec};
 
-mod automata_runner;
 pub mod ndfa;
 pub mod generate;
 pub mod auto_function;
