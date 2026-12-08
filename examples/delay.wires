@@ -20,5 +20,4 @@ describe two_step_delay with (count: 4'b0, reached: 0)
   s01 : 0 => (in != 0) ? s11 : s10;
   s10 : 1 => (in != 0) ? s01 : s00;
   s11 : 1 => (in != 0) ? s11 : s10;
-  evilState : 1 => evilState | s00;
 }
