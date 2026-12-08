@@ -93,3 +93,22 @@ Converting a set of programs statements into expressions posed a series of inter
 - Returns which short-circuit execution of statments had to be maintained as an active 'partial return' which holds a condition tree for determining which expressions under what branch conditions form the return expression. The final return statment then fills each empty node in the partial return tree creating the final return expresion.
 
 Lastly for the interpretor, it was decided as a group to place the assumption that no data bus could be larger than 64 bits. the means that while evaluating we could store values as u64s instead of arbitrary sized bitvecs simplifiying implementation, but the downside is it limited the programs generalizability to all use cases. This was deemed acceptable because our varification system is ideal for functions with a smaller state and parameter space which limits the cases where a large data bus is needed.
+
+## Xavier
+
+I spent pretty much all of my time on the parser and AST generation.
+You can blame me for the parser being in LuaJIT :). I wanted to experiment
+with a parser based entirely on [Lua Patterns](https://www.lua.org/pil/20.2.html)
+since I didnt feel like doing tokenization and because performance of the parser
+really does not matter for this project (our largest example is like, 30 lines).
+
+I am pretty happy with the way it turned out since the lua patterns method
+avoided a lot of the ugly parts of lexing and parsing. There are only like
+40 lines of code that deal with the matching semantics and so everything
+else is just the actual content of the parser (to match the ebnf semantics).
+
+Although we could have used some sort of parser combinatory library like nom,
+doing it in Lua meant that while other people were working on the verification
+backend, I could iterate on the parser without interfering with the rust code.
+Then I just needed to make the (admittedly ugly but mindless) boilerplate in
+lib.rs to hook the frontend and the verifier together.
