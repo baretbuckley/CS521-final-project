@@ -7,7 +7,7 @@ pub mod auto_function;
 mod generate;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct StateID(u64);
+pub struct StateID(pub(crate) u64);
 
 
 // Wrapper surounding an automata allowing arbitrary states, transition conditions, and output

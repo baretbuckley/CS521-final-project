@@ -218,6 +218,20 @@ impl Function {
         }
     }
 
+    fn copy_state(state_ref: &State, state_size: &mut u32) -> State {
+        match state_ref {
+            State::Wire(_) => {
+                *state_size += 1;
+                State::Wire(*state_size-1)
+            },
+            State::Bus(from, to, off) => {
+                let start = *state_size;
+                *state_size += to-from+1;
+                State::Bus(start, *state_size-1, *off)
+            },
+        }
+    }
+
     // fn type_of_varref(ref: &)
 
     fn process_cmp_expr(
@@ -308,7 +322,8 @@ impl Function {
                 let expr = Self::process_expr(expr, ident_map);
                 let var_entry = ident_map.entry(ident);
                 match var_entry {
-                    std::collections::hash_map::Entry::Occupied(occupied_entry) => panic!("Woah, you trying to re declare a variable on me? not on my watch! ({:?})", occupied_entry.key()),
+                    std::collections::hash_map::Entry::Occupied(occupied_entry) => 
+                        panic!("Woah, you trying to re declare a variable on me? not on my watch! ({:?})", occupied_entry.key()),
                     std::collections::hash_map::Entry::Vacant(vacant_entry) => {
                         locals.push((var_state, expr));
                         vacant_entry.insert(VarRef::Local((locals.len()-1) as u32));
@@ -320,7 +335,8 @@ impl Function {
                 if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
                     match entry.get() {
                         VarRef::Local(l) => {
-                            locals.push((locals[*l as usize].0, Self::process_expr(expr, ident_map)))
+                            let new_state = Self::copy_state(&locals[*l as usize].0, temp_size);
+                            locals.push((new_state, Self::process_expr(expr, ident_map)))
                         },
                         VarRef::State(_) => panic!("Don't be assigning to registers all willy nilly, you gotta use sequential assignment operator (\":=\") for that. ({:?})", ident),
                         VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),

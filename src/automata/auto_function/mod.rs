@@ -8,14 +8,23 @@ use func_iter::FuncParamIter;
 
 use function_sim::Function;
 
+use crate::ast::{FunctionDecl, Ident, Statement, Type};
+
 use super::{Automata, StateID};
 
-struct AutoFunction {
+#[derive(Debug)]
+pub struct AutoFunction {
     func: Function,
 }
 
 
-
+impl AutoFunction {
+    pub fn new_from_func(decl: FunctionDecl, state: Vec<(Ident,Type)>, stmts: Vec<Statement>) -> Self {
+        AutoFunction {
+            func: Function::from_function(decl, state, stmts)
+        }
+    }
+}
 
 
 impl Automata<u64, u64> for AutoFunction {
