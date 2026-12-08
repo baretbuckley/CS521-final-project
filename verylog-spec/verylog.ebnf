@@ -3,6 +3,7 @@ decimal = ? any non-negative decimal integer ? ;
 literal = decimal "'b" binary 
         | decimal "'d" decimal
         | decimal ;
+
 id = ? any identifier ? - ("wire" | "reg" ) ;
 
 WireRange = decimal | decimal ":" decimal ;
@@ -29,14 +30,10 @@ Statement = "let" id ":" Type "=" Expr
             ;
 
 ParamArg = id ":" Type ;
-Function = "function" id "(" {ParamArg ","} [ParamArg] ")"
-            "{" {Statement ";"} "}" ;
+Declaration = "declare" id "(" {ParamArg ","} [ParamArg] ")" "->" Type
+              "with" "(" {id ":" RegType ","} [id ":" RegType]")"
 
-DeclareStateFunction = "function" id "(" {ParamArg ","} [ParamArg] ")"
-	"->" Type "with" "(" {id ":" RegType ","} [id ":" RegType]")"
-    "on" id ;
-ImplementFunction = "implement" id 
-    "{" { Statement ";" } "}" ;
+Implementation = "implement" id "{" { Statement ";" } "}" ;
 
 (* Spec language *)
 StateExpr = Cmp "?" StateExpr ":" StateExpr
@@ -46,11 +43,10 @@ StateExpr = Cmp "?" StateExpr ":" StateExpr
           ;
 StateDesc = id ":" Expr "=>" StateExpr ;
 StateInitializer = { id ":" literal "," } [id ":" literal] ;
-DescribeFunction = "describe" id
+Description = "describe" id
 	"with" "(" StateInitializer ")"
 	"{" { StateDesc ";" } "}" ;
 
-Program = { Function
-          | DeclareStateFunction
-			    | ImplementFunction
-          | DescribeFunction };
+Program = { Declaration
+          | Implementation
+          | Description };
