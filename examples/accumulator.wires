@@ -9,6 +9,6 @@ implement accumulator
         tmp = tmp + 3;
     }
     s := tmp;
-    return tmp - 3;
+    return tmp + 3;
 }
 
