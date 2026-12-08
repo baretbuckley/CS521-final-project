@@ -13,7 +13,7 @@ fn grab_value(
         },
         State::Bus(from,to,offset) => {
             let mut val: u64 = state_space.slice(*offset as usize, (offset+(to-from)+1) as usize).as_u64();
-            Value::new_from(*offset, (to-from)+offset-1, val)
+            Value::new_from(*offset, (to-from)+offset, val)
         }
     }
 }
@@ -31,7 +31,7 @@ fn store_value(
             state_space[*idx as usize] = val.val & 1 == 1;
         },
         State::Bus(from,to,offset) => {
-            if (to - from) < val.width() {
+            if (to - from + 1) < val.width() {
                 panic!("Value width is larger than bus width found {} be we demand {}", val.width(), (to-from+1));
             }
             for i in 0..(to-from+1) {
