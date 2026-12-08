@@ -200,23 +200,21 @@ function expr_parser(expr, scope)
 
     return true
   end
-  print(mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$'))
 
   return {
     -- Cmp "?" StateExpr ":" StateExpr
-    [mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
-      unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
+    {mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$'), |cmp, lhs, rhs| -> do
+      expr.cmp, expr.lhs, expr.rhs = {}, {}, {}
 
-      print('meowmeowmeow')
-      recurse_chunk(cmp_parser(unit.cmp, state), cmp)
-      chunk(expr_parser(unit.lhs, state), lhs)
-      chunk(expr_parser(unit.rhs, state), rhs)
+      recurse_chunk(cmp_parser(expr.cmp, state), cmp)
+      recurse_chunk(expr_parser(expr.lhs, state), lhs)
+      recurse_chunk(expr_parser(expr.rhs, state), rhs)
 
-      assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
-      unit.node = verylog.create_expr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
+      assert(expr.cmp.node and expr.lhs.node and expr.rhs.node)
+      expr.node = verylog.create_expr_ternary(expr.cmp.node, expr.lhs.node, expr.rhs.node)
 
       return true
-    end,
+    end},
     {mk(GR.glob, '%^', GR.blob), carry_int(|l, r| -> l ~ r, 'BitOr')},
     {mk(GR.glob, '&',  GR.blob), carry_int(|l, r| -> l & r, 'BitAnd')},
     {mk(GR.glob, '|',  GR.blob), carry_int(|l, r| -> l | r, 'BitXor')},
@@ -302,7 +300,6 @@ implementation_parser = |unit, scope| -> {
   end,
   -- id ":=" Expr (sequential assignment)
   [mk(GR.ident, ':=', GR.glob, ';')] = |id, exp| -> do
-    print(exp)
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.seq_assignments[id] = assign_exp
