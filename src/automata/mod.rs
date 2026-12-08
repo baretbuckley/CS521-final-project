@@ -6,7 +6,7 @@ pub mod ndfa;
 pub mod generate;
 pub mod auto_function;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct StateID(pub(crate) u64);
 
 

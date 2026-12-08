@@ -1,7 +1,7 @@
 use super::{StateID, Automata};
 use smallvec::SmallVec;
 use group_by::group_by;
-use std::hash::Hash;
+use std::{collections::{HashMap, btree_map::Keys}, hash::Hash, path::Component::CurDir, thread::current};
 
 #[derive(Debug)]
 pub(crate) struct Transition<I: Eq, O: Eq> {
@@ -46,7 +46,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
     }
 }
 
-impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
+impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
     pub fn get_states(&self) -> Vec<StateID> {
         self.transitions.iter()
             .map(|tr| Vec::from([tr.from, tr.to]))
@@ -54,6 +54,79 @@ impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
             .fold(Vec::new(), |mut acc, state| {
                 if !acc.contains(&state) {acc.push(state)} acc
             })
+    }
+
+    pub fn eq(&self, dfa: NDFA<I, O>) -> bool {
+        let mut next_stack: Vec<StateID> = vec![];
+        
+        for self_start_state in self.get_states() {
+            
+            let mut mapping: HashMap<StateID, Vec<StateID>> = HashMap::new();
+            // DFS until differing transitions are found
+            next_stack.push(self_start_state);
+            while !next_stack.is_empty() {
+                let top = match(next_stack.pop()) {
+                    Some(s) => s,
+                    _ => panic!("somehow, the top of the next_stack was empty")
+                };
+                for self_to in self.get_transitions(top) {
+                    let mut other_next = vec![dfa.get_states()[0]];
+                    let to_states: Vec<_> = self_to.2.into_iter().collect();
+                    while !other_next.is_empty() {
+                        let current_other_next = match(other_next.pop()) {
+                            Some(s) => s,
+                            _ => panic!("somehow, the top of the other_next stack was empty")
+                        };
+
+                        if mapping.contains_key(&current_other_next) {
+                            match mapping.get_mut(&current_other_next) {
+                                Some(v) => v.push(top),
+                                None => ()
+                            }
+                        } else {
+                            mapping.insert(current_other_next, vec![top]);
+                        }
+                        
+                        // Check if all states in both this and the other dfa have been visited
+                        let mut all_seen = true;
+                        for s in self.get_states() {
+                            let mut seen = false;
+                            for k in mapping.keys() {
+                                if s == k.clone() {
+                                    seen = true;
+                                }
+                            }
+                            if !seen {all_seen = false}
+                        }
+
+                        for s in dfa.get_states() {
+                            let mut seen = false;
+                            // Check if each of the states in the dfa are mapped to
+                            for k in mapping.keys() {
+                                if mapping[k].contains(&s) {
+                                    seen = true;
+                                }
+                            }
+                            if !seen {all_seen = false}
+                        }
+                        if all_seen {return true}
+                        
+                        for other_to in self.get_transitions(current_other_next) {
+                            // If top transitions are over the same symbol
+                            if self_to.0 == other_to.0 {
+                                for s in to_states.iter() {
+                                    next_stack.push(s.clone());
+                                }
+                                for s in other_to.2 {
+                                    other_next.push(s);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
     }
 }
 
