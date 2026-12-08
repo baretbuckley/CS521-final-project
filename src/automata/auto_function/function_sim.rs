@@ -128,13 +128,13 @@ impl PartialEq for Value {
         let mut ov = other.val;
         if other.from > self.from {
             // if self range contains less significant bits, check if any are 1, and return false if so
-            if sv << (64-(other.from - self.from)) != 0 {return false;}
+            if other.from - self.from >= 64 || sv << (64-(other.from - self.from)) != 0 {return false;}
             // all bits less significant than other must be 0 so we can get rid of them (also alligns bits)
             sv >>= (other.from - self.from);
         } else {
             // Otherwise other may contain bits less significant than in self's range
             // so check if any are 1
-            if ov << (64-(self.from - other.from)) != 0 {return false;}
+            if (self.from - other.from) >= 64 || ov << (63-(self.from - other.from)) != 0 {return false;}
             // Otherwise we can get rid of the less significant bits (also alligns bits)
             ov >>= (other.from - self.from);
         }
