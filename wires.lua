@@ -251,7 +251,7 @@ local initialization_parser = init -> {
 local comberr = 'cannot combinatorially assign to the same location more than once'
 
 -- Statement
-local implementation_parser = |unit, scope| -> {
+implementation_parser = |unit, scope| -> {
   -- "let" id ":" Type "=" Expr
   [mk('let', GR.ident, ':', GR.glob, '=', GR.glob, ';')] = |id, tp, exp| -> do
     assert(not scope.comb_assignments[id], comberr)
@@ -270,8 +270,10 @@ local implementation_parser = |unit, scope| -> {
     return true
   end,
   -- id "=" Expr (combinatorial assignment)
-  [mk(GR.ident, '=', GR.ident, ';')] = |id, exp| -> do
-    assert(not scope.comb_assignments[id], comberr)
+  [mk(GR.ident, '=', GR.glob, ';')] = |id, exp| -> do
+    err("making assign")
+    err(id, exp)
+    -- assert(not scope.comb_assignments[id], comberr)
 
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
@@ -284,7 +286,7 @@ local implementation_parser = |unit, scope| -> {
     return true
   end,
   -- id ":=" Expr (sequential assignment)
-  [mk(GR.ident, ':=', GR.ident, ';')] = |id, exp| -> do
+  [mk(GR.ident, ':=', GR.glob, ';')] = |id, exp| -> do
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.seq_assignments[id] = assign_exp
@@ -298,7 +300,7 @@ local implementation_parser = |unit, scope| -> {
   -- "if" Cmp "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body)] = |cmp, body| -> do
     local pred = {}
-    recurse_chunk(expr_parser(pred, unit.args), cmp)
+    recurse_chunk(cmp_parser(pred, unit.args), cmp)
     
     local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
     chunk(implementation_parser(unit, ifscope), body:sub(2,-2))
@@ -312,7 +314,7 @@ local implementation_parser = |unit, scope| -> {
   -- "if" Cmp "{" {Statement ";"} "}" "else" "{" {Statement ";"} "}"
   [mk('if', GR.glob, GR.body, 'else', GR.body)] = |cmp, body_t, body_f| -> do
     local pred = {}
-    recurse_chunk(expr_parser(pred, unit.args), cmp)
+    recurse_chunk(cmp_parser(pred, unit.args), cmp)
 
     local ifscope = { seq_assignments = {}, comb_assignments = {}, stmts = {} }
     chunk(implementation_parser(unit, ifscope), body_t:sub(2,-2))
