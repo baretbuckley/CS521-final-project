@@ -12,7 +12,7 @@ fn size_of(typ: &Type) -> usize {
     match typ {
         Type::Clock => panic!("Clock not implemented bozo"),
         Type::Wire => 1,
-        Type::Bus(r, l) => (l - r + 1) as usize,
+        Type::Bus(r, l) => (r - l + 1) as usize,
         Type::Constant => panic!("dont call size on constant, wth"),
     }
 }

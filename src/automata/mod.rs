@@ -10,7 +10,7 @@ pub mod generate;
 pub mod auto_function;
 
 /// Holds an id refering to a state in an automata
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct StateID(pub(crate) u64);
 
 

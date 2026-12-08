@@ -1,7 +1,7 @@
-use super::{StateID, Automata};
+use super::{StateID, Automata, auto_function::AutoFunction};
 use smallvec::SmallVec;
 use group_by::group_by;
-use std::hash::Hash;
+use std::{collections::{HashMap, btree_map::Keys}, hash::Hash, path::Component::CurDir, thread::current};
 /**
  * The structure and methods for an NDFA
 */
@@ -58,7 +58,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> Automata<I, O> for NDFA<I, O>{
     }
 }
 
-impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
+impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
     /// Gives a vec of all states
     pub fn get_states(&self) -> Vec<StateID> {
         self.transitions.iter()
@@ -67,6 +67,69 @@ impl<I: Eq + Hash + Clone, O: Eq> NDFA<I, O> {
             .fold(Vec::new(), |mut acc, state| {
                 if !acc.contains(&state) {acc.push(state)} acc
             })
+    }
+
+    /**
+     * Tests the equality between this NDFA and an AutoFunction DFA
+     */
+    pub fn test_eq(&self, other: AutoFunction) -> bool {
+        let mut next_stack: Vec<StateID> = vec![];
+        
+        for self_start_state in self.get_states() {
+            // Mapping of state ids between two automatas
+            let mut mapping: HashMap<StateID, Vec<StateID>> = HashMap::new();
+            let mut visited_self: Vec<StateID> = vec![self_start_state];
+            // DFS until differing transitions are found
+            while !next_stack.is_empty() {
+                let top = match(next_stack.pop()) {
+                    Some(s) => s,
+                    _ => panic!("somehow, the top of the next_stack was empty")
+                };
+                if visited_self.contains(&top) {continue}
+                visited_self.push(top);
+                
+                for self_to in self.get_transitions(top) {
+                    let to_states: Vec<_> = self_to.2.into_iter().collect();
+                    let mut other_next = vec![other.start_state()];
+                    while !other_next.is_empty() {
+                        let mut visited_other: Vec<StateID> = vec![];
+                        let current_other_next = match(other_next.pop()) {
+                            Some(s) => s,
+                            _ => panic!("somehow, the top of the other_next stack was empty")
+                        };
+                        if visited_other.contains(&current_other_next) {continue}
+                        visited_other.push(current_other_next);
+
+                        if mapping.contains_key(&current_other_next) {
+                            match mapping.get_mut(&current_other_next) {
+                                Some(v) => v.push(top),
+                                None => ()
+                            }
+                        } else {
+                            mapping.insert(current_other_next, vec![top]);
+                        }
+
+                        for other_to in self.get_transitions(current_other_next) {
+                            // While adding next nodes to visit, check if all nodes have already been seen.
+                            let mut all_seen = true;
+                            // If top transitions are over the same symbol
+                            if self_to.0 == other_to.0 {
+                                for s in to_states.iter() {
+                                    if !visited_self.contains(s) {all_seen = false}
+                                    next_stack.push(s.clone());
+                                }
+                                for s in other_to.2 {
+                                    if !visited_other.contains(&s) {all_seen = false}
+                                    other_next.push(s);
+                                }
+                            }
+                            if all_seen {return true}
+                        }
+                    }
+                }
+            }
+        }
+        false
     }
 }
 

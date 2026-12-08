@@ -20,10 +20,11 @@ pub struct FuncParamIter<'a> {
 }
 
 impl<'a> FuncParamIter<'a> {
-    pub fn new_from(func: &'a Function) -> Self {
-        FuncParamIter { 
+    pub fn new_from(func: &'a Function, state: u64) -> Self {
+        if func.state_size > 64 {panic!("Function iterator does not support state sizes over 64 bits")}
+        FuncParamIter {
             func, 
-            state: bv::BitVec::new_with_size(func.state_size as usize), 
+            state: bv::BitVec::from(state), 
             param: bv::BitVec::new_with_size(func.param_size as usize), 
             local: bv::BitVec::new_with_size(func.temp_size as usize), 
             next_state: bv::BitVec::new_with_size(func.state_size as usize), 

@@ -13,7 +13,7 @@ fn grab_value(
         },
         State::Bus(from,to,offset) => {
             let mut val: u64 = state_space.slice(*offset as usize, (offset+(to-from)+1) as usize).as_u64();
-            Value::new_from(*offset, (to-from)+offset-1, val)
+            Value::new_from(*offset, (to-from)+offset, val)
         }
     }
 }
@@ -31,10 +31,10 @@ fn store_value(
             state_space[*idx as usize] = val.val & 1 == 1;
         },
         State::Bus(from,to,offset) => {
-            if (to - from) != val.width() {
-                panic!("Value width does not match bus width");
+            if (to - from + 1) < val.width() {
+                panic!("Value width is larger than bus width found {} be we demand {}", val.width(), (to-from+1));
             }
-            for i in 0..(to-from) {
+            for i in 0..(to-from+1) {
                 state_space[(from + i) as usize] = val.val & (1 << i) != 0;
             }
         }
@@ -146,11 +146,15 @@ fn evaluate_expr(
 
 pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, next_state: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
     for (state, expr) in fun.state_assign.iter() {
+        println!("Runing state");
+        let res = evaluate_expr(fun, &expr, param_state, cur_state, temp_space, temp_cached);
         store_value(
-            &evaluate_expr(fun, &expr, param_state, cur_state, temp_space, temp_cached),
+            &res,
             &state, next_state,
         );
+        println!("Got {:?}", res);
     }
+    println!("State is {:?}", next_state);
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }
 

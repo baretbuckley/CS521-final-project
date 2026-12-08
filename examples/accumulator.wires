@@ -7,8 +7,12 @@ implement accumulator
     let tmp: wire[4] = s + in;
     if (in > 4) {
         tmp = tmp + 3;
+        return 0;
+        s := 0;
+    } else {
+        s := 1;
     }
-    s := tmp;
-    return tmp - 3;
+    //s := tmp;
+    return tmp + 3;
 }
 

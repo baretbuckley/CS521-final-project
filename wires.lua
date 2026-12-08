@@ -1,6 +1,6 @@
 -- #!/bin/luajit
 
--- package.cpath = "target/debug/?.dll;" .. package.cpath
+package.cpath = "target/debug/?.dll;" .. package.cpath
 package.cpath = "target/debug/lib?.so;" .. package.cpath
 
 local verylog = require 'verylog'
@@ -202,6 +202,19 @@ function expr_parser(expr, scope)
   end
 
   return {
+    -- Cmp "?" StateExpr ":" StateExpr
+    [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
+      unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
+
+      recurse_chunk(cmp_parser(unit.cmp, state), cmp)
+      chunk(expr_parser(unit.lhs, state), lhs)
+      chunk(expr_parser(unit.rhs, state), rhs)
+
+      assert(unit.cmp.node and unit.lhs.node and unit.rhs.node)
+      unit.node = verylog.create_expr_ternary(unit.cmp.node, unit.lhs.node, unit.rhs.node)
+
+      return true
+    end,
     {mk(GR.glob, '%^', GR.blob), carry_int(|l, r| -> l ~ r, 'BitOr')},
     {mk(GR.glob, '&',  GR.blob), carry_int(|l, r| -> l & r, 'BitAnd')},
     {mk(GR.glob, '|',  GR.blob), carry_int(|l, r| -> l | r, 'BitXor')},
