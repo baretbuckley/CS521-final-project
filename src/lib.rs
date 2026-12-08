@@ -495,16 +495,16 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     );
 
     dbg!(elem.clone());
-//    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
-//        let func = automata::auto_function::AutoFunction::new_from_func(
-//            decl, state, stmts
-//        );
-//        for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
-//            println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
-//        }
-//
-//        dbg!(func);
-//    }
+   if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
+       let func = automata::auto_function::AutoFunction::new_from_func(
+           decl, state, stmts
+       );
+    //    for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
+    //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
+    //    }
+
+       dbg!(func);
+   }
 
     println!("[rust] okay rust nerds, here is the ast element which has everything u need. knock yourself out c:");
 

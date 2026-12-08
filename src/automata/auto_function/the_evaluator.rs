@@ -1,8 +1,11 @@
+//! Utility functions for evaluating expressions
+
 use crate::bitvec as bv;
 use super::function_sim::{Function, State, Value, VarRef};
 use super::super::super::ast::*;
 
 
+// Grab value from bitspace based on state reference
 fn grab_value(
     state_ref: &State,
     state_space: bv::BitSlice, 
@@ -18,6 +21,7 @@ fn grab_value(
     }
 }
 
+// Store value in bitspace based on state reference
 fn store_value(
     val: &Value,
     state_ref: &State,
@@ -42,7 +46,7 @@ fn store_value(
 }
 
 
-
+// Evaluate term into value either directly extracting value or pulling from state space
 fn evaluate_term(
     fun: &Function,
     term: &VarRef,
@@ -73,6 +77,7 @@ fn evaluate_term(
     }
 }
 
+// Evaluate comparison expression into boolean value
 fn evaluate_cmp(
     fun: &Function,
     cmp: &CmpExpr<VarRef>,
@@ -109,6 +114,8 @@ fn evaluate_cmp(
     }
 }
 
+
+// Evaluate expression to value
 fn evaluate_expr(
     fun: &Function,
     expr: &Expr<VarRef>,
@@ -143,22 +150,20 @@ fn evaluate_expr(
     }
 }
 
-
+// Fully evaluat function to get return value and update functions next_state bitvec
 pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, next_state: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
     for (state, expr) in fun.state_assign.iter() {
-        println!("Runing state");
         let res = evaluate_expr(fun, &expr, param_state, cur_state, temp_space, temp_cached);
         store_value(
             &res,
             &state, next_state,
         );
-        println!("Got {:?}", res);
     }
-    println!("State is {:?}", next_state);
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }
 
 
+/// Evaluate just for the return expression without evaluating next state
 pub fn evaluate_just_return(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSlice, temp_space: &mut bv::BitVec, temp_cached: &mut Vec<bool>) -> Value {
     return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
 }

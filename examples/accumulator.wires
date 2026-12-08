@@ -12,6 +12,10 @@ implement accumulator
     } else {
         s := 1;
     }
+
+    if (in > 2) {
+        return 1;
+    }
     //s := tmp;
     return tmp + 3;
 }

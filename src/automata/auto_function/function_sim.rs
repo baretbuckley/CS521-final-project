@@ -416,23 +416,26 @@ impl Function {
         // 
         let cmp_expr = Self::process_cmp_expr(cmp_expr, ident_map);
 
-        // Creat fresh 
+        // Creat fresh state assignment vectors, will be combined with state_assigns later
         let mut if_state_assigns = Vec::new();
         let mut else_state_assigns = Vec::new();
 
-        let mut ret_expr = PartialReturn::None;
+        // create cloned ident_map and process if block, prevents scope from going back
         let mut if_imap = ident_map.clone();
         let if_ret = Self::process_stmts(if_stmts.into_iter(), &mut if_imap, locals, PartialReturn::None, &mut if_state_assigns, temp_size);
-        let mut else_ret = PartialReturn::None;
-
-        if let Some(else_st) = else_stmts {
+       
+        // If theres an else block process it    
+        let else_ret = if let Some(else_st) = else_stmts {
             let mut else_imap = ident_map.clone();
-            else_ret = Self::process_stmts(else_st.into_iter(), &mut else_imap, locals, PartialReturn::None, &mut else_state_assigns, temp_size);
-        }
+            Self::process_stmts(else_st.into_iter(), &mut else_imap, locals, PartialReturn::None, &mut else_state_assigns, temp_size)
+        } else {
+            PartialReturn::None
+        };
 
         // Combine partial returns 
         let if_else_ret = combine_partial_return(cmp_expr.clone(), if_ret, else_ret);
-
+        
+        // Insert branch return into active partial return
         let new_ret = fill_partial_with_partial(active_ret, &if_else_ret);
 
         // Combine if and else state assigns to state_assigns
@@ -441,6 +444,7 @@ impl Function {
 
         // Go through else assignments and find ones that don't appear in if
         for (state, expr) in else_state_assigns.iter() {
+            if let Some(_) = state_assigns.iter().find(|(s, _)| *s == *state) {panic!("I see someones trying to sequentially assign to one register twice, you should know only 1 driver per register :(")}
             if !if_state_assigns.iter().any(|(s, _)| *s == *state) {
                 // Only the else branch assigns, use the current state value for the if branch
                 let current_state_value = Expr::Term(VarRef::State(*state));
@@ -456,12 +460,14 @@ impl Function {
         // This is terrebly inefficient, but we are going back through but the other way
         // Merge rest of the state assignments from both branches
         for (state, expr) in if_state_assigns {
+            if let Some(_) = state_assigns.iter().find(|(s, _)| *s == state) {panic!("I see someones trying to sequentially assign to one register twice, you should know only 1 driver per register :(")}
             if let Some((_, else_expr)) = else_state_assigns.iter().find(|(s, _)| *s == state) {
                 let merged_expr = Expr::Ternary(
                     Box::new(cmp_expr.clone()),
                     Box::new(expr),
                     Box::new(else_expr.clone()),
                 );
+
                 state_assigns.push((state, merged_expr));
             } else {
                 // Only the if branch assigns, use the current state value for the else branch
@@ -515,21 +521,26 @@ impl Function {
             // panics if assigning to non local variable (registers must use sequential logic) or on unknown ident
             Statement::Assign(ident, expr) => {
                 // let var_entry = ;
-                if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
-                    match entry.get() {
-                        VarRef::Local(l) => {
-                            let new_state = Self::copy_state(&locals[*l as usize].0, temp_size);
-                            locals.push((new_state, Self::process_expr(expr, ident_map)));
-                            ident_map.insert(ident, VarRef::Local((locals.len()-1) as u32));
-                        },
-                        VarRef::State(_) => panic!("Don't be assigning to registers all willy nilly, you gotta use sequential assignment operator (\":=\") for that. ({:?})", ident),
-                        VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),
-                        VarRef::LitWire(_) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
-                        VarRef::LitBus(value) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
-                    }
-                } else {
-                    panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident.clone())
-                }
+                panic!("Woah, woah, woah, slow down, we don't do that reassignment 'round here. it SSA only")
+                // The reassignment didn't work well for converting to expressions so we turned it off.
+                // Further effert can be taken to fix the issue to ensure correctness with reassignment
+
+                // if let std::collections::hash_map::Entry::Occupied(entry) = ident_map.entry(ident.clone()) {
+                   
+                //     // match entry.get() {
+                //     //     VarRef::Local(l) => {
+                //     //         let new_state = Self::copy_state(&locals[*l as usize].0, temp_size);
+                //     //         locals.push((new_state, Self::process_expr(expr, ident_map)));
+                //     //         ident_map.insert(ident, VarRef::Local((locals.len()-1) as u32));
+                //     //     },
+                //     //     VarRef::State(_) => panic!("Don't be assigning to registers all willy nilly, you gotta use sequential assignment operator (\":=\") for that. ({:?})", ident),
+                //     //     VarRef::Param(state) => panic!("No assigning parameters here, *I* disallow it"),
+                //     //     VarRef::LitWire(_) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+                //     //     VarRef::LitBus(value) => panic!("Are you assigning to a literal?!?! How'd you evan do that? ...don't"),
+                //     // }
+                // } else {
+                //     panic!("What are you on about? \"{:?}\"  don't exist, you're living in a land of make believe I say.", ident.clone())
+                // }
             },
 
             // Add sequential assignment
@@ -571,25 +582,46 @@ impl Function {
         Self::process_stmts(stmts_iter, ident_map, locals, active_ret, state_assigns, temp_size)
     }
 
+
+    /// Construct a function object from the given function declaration and definition.
+    /// The statements are remapped into equivalent expressions of outputs
     pub fn from_function(decl: FunctionDecl, state: Vec<(Ident, Type)>, stmts: Vec<Statement>) -> Self {
+
+        // Note the implementation converts statements into expressions
+        // in the current implementation this doesn't hold significant benift, however
+        // This allows caching shared intermediary values, future additions can add
+        // A dependacny mapping so that iterating over parameter space should only
+        // recompute what is dependant on the change. 
+        // This means if only 1 param changes, output based on other params shouldn't be recomputed
+
+        // Size of each variable space in bits
         let mut param_size = 0;
         let mut state_size = 0;
         let mut temp_size = 0;
+
+        // Identifier mapping to respective variable referance
         let mut ident_map: HashMap<Ident, VarRef> = HashMap::new();
+
+        // Local variable assignments
         let mut locals: Vec<(State, Expr<VarRef>)> = Vec::new();
+        // Register sequential assignments
         let mut state_assigns: Vec<(State, Expr<VarRef>)> = Vec::new();
 
+        // First allocate each param in param bit space, and add to ident_map
         for (param_ident, param_type) in decl.params {
             let param_state = Self::make_state(&param_type, &mut param_size);
             ident_map.insert(param_ident, VarRef::Param(param_state));
         }
 
+        // Then allocate space for each state register and add to ident_map
         for (state_ident, state_type) in state.iter() {
             let state_state = Self::make_state(state_type, &mut state_size);
             ident_map.insert(state_ident.clone(), VarRef::State(state_state));
         }
 
+        // Process statemnts to build up expressions
         let partial_return = Self::process_stmts(stmts.into_iter(), &mut ident_map, &mut locals, PartialReturn::None, &mut state_assigns, &mut temp_size);
+        // If partial return isn't full, that means there exists control flow path that doesn't have a return value
         let return_expr = match partial_return {
             PartialReturn::Full(expr) => expr,
             _ => panic!("I think you might be missing a return there buster."),
