@@ -7,6 +7,7 @@ use eval::*;
 
 mod eval;
 
+/// Gives the size of a type
 fn size_of(typ: &Type) -> usize {
     match typ {
         Type::Clock => panic!("Clock not implemented bozo"),
@@ -16,6 +17,7 @@ fn size_of(typ: &Type) -> usize {
     }
 }
 
+/// Generates an NDFA based on an elements description block
 pub fn generate_ndfa(element: &Element) -> NDFA<u64, u64> {
     if let Element::StatefulFunction(decl, _, _, rules) = element {
         let mut param_info = HashMap::new();
