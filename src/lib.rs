@@ -118,6 +118,23 @@ fn check_expr(lua: &LuaState, i: i32) -> &Expr<Term> {
 	unsafe { lua.check_full_userdata::<Expr<Term>>(i, EXPR_TYPE_NAME) }
 }
 
+extern "C-unwind" fn create_expr_ternary(mut lua: LuaState) -> AmountReturned {
+    let cmp = check_cmpexpr(&lua, 1);
+    let lhs = check_expr(&lua, 2);
+    let rhs = check_expr(&lua, 3);
+
+    let exp = Expr::<Term>::Ternary(Box::new(cmp.clone()), Box::new(lhs.clone()), Box::new(rhs.clone()));
+
+    lua.new_full_userdata::<Expr<Term>>(exp);
+
+	if lua.new_userdata_metatable(EXPR_TYPE_NAME) {
+		unsafe { lua.set_drop_gc_metamethod::<Expr<Term>>(); }
+	}
+	lua.set_metatable(-2);
+
+	lua.return_any(1)
+}
+
 extern "C-unwind" fn create_expr_binary(mut lua: LuaState) -> AmountReturned {
     let lhs = check_expr(&lua, 1);
     let op = lua.check_string(2);
@@ -478,16 +495,16 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     );
 
     dbg!(elem.clone());
-    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem {
-        let func = automata::auto_function::AutoFunction::new_from_func(
-            decl, state, stmts
-        );
-        for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
-            println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
-        }
-
-        dbg!(func);
-    }
+//    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
+//        let func = automata::auto_function::AutoFunction::new_from_func(
+//            decl, state, stmts
+//        );
+//        for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
+//            println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
+//        }
+//
+//        dbg!(func);
+//    }
 
     println!("[rust] okay rust nerds, here is the ast element which will eventually have everything u need. knock yourself out c:");
 
@@ -517,6 +534,7 @@ extern "C-unwind" fn luaopen_verylog(lua: LuaState) -> AmountReturned {
         create_expr_constant,
         create_expr_ident,
         create_expr_binary,
+        create_expr_ternary,
         // state expressions
         create_stateexpr_ident,
         create_stateexpr_optional,
