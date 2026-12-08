@@ -120,7 +120,7 @@ fn check_expr(lua: &LuaState, i: i32) -> &Expr<Term> {
 extern "C-unwind" fn create_expr_binary(mut lua: LuaState) -> AmountReturned {
     let lhs = check_expr(&lua, 1);
     let op = lua.check_string(2);
-    let rhs = check_expr(&lua, 2);
+    let rhs = check_expr(&lua, 3);
 
     let bin_op = match op {
         "Add" => BinaryOp::Add,
