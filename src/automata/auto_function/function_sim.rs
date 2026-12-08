@@ -34,7 +34,7 @@ pub(crate) enum VarRef {
 pub(crate) struct Value {
     pub(crate) val: u64,
     // From and Two of type, not in val data
-    // it is located in val[0:to-from]
+    // it is located in val[0:to-from+1]
     from: u32, to: u32 
 }
 
@@ -56,7 +56,7 @@ impl Value {
             self.from = other.from;
         }
         if other.to > self.to {self.to = other.to;}
-        if (self.to - self.from > 0) {panic!("woah there buster. you're trying to combine two busses with a range wider than any bus known to man kind (64 bits)")}
+        if (self.to - self.from > 64) {panic!("woah there buster. you're trying to combine two busses with a range wider than any bus known to man kind (64 bits)")}
     }
 
     pub(crate) fn add(&mut self, other: &Self) -> &Self {
@@ -98,8 +98,9 @@ impl Value {
     }
 
     pub(crate) fn width(&self) -> u32 {
-        self.to - self.from
+        self.to - self.from + 1
     }
+
 
 
 }
@@ -135,10 +136,10 @@ impl Ord for Value {
         let mut ov = other.val;
         let mut fall_back = std::cmp::Ordering::Equal; // Fallback incase overlapping portion is equal
         if other.from > self.from {
-            if sv << (64-(other.from - self.from)) != 0 {fall_back = std::cmp::Ordering::Greater;}
+            if sv << (63-(other.from - self.from)) != 0 {fall_back = std::cmp::Ordering::Greater;}
             sv >>= (other.from - self.from);
         } else {
-            if ov << (64-(self.from - other.from)) != 0 {fall_back = std::cmp::Ordering::Less;}
+            if ov << (63-(self.from - other.from)) != 0 {fall_back = std::cmp::Ordering::Less;}
             ov >>= (other.from - self.from);
         }
         let cmp = sv.cmp(&ov);

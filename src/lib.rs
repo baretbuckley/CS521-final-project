@@ -1,6 +1,6 @@
 #![allow(unused)]
 use low_luajit::{AmountReturned, LuaState, reg};
-use crate::ast::*;
+use crate::{ast::*, automata::Automata};
 use std::ffi::CStr;
 use crate::automata::generate::generate_ndfa;
 
@@ -477,7 +477,17 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
         unit.desc.clone()
     );
 
-    dbg!(&elem);
+    dbg!(elem.clone());
+    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem {
+        let func = automata::auto_function::AutoFunction::new_from_func(
+            decl, state, stmts
+        );
+        for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
+            println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
+        }
+
+        dbg!(func);
+    }
 
     println!("[rust] okay rust nerds, here is the ast element which will eventually have everything u need. knock yourself out c:");
 

@@ -1,6 +1,6 @@
 -- #!/bin/luajit
 
--- package.cpath = "target/debug/?.dll;" .. package.cpath
+package.cpath = "target/debug/?.dll;" .. package.cpath
 package.cpath = "target/debug/lib?.so;" .. package.cpath
 
 local verylog = require 'verylog'
