@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::ast::*;
 use super::super::{ndfa::{Transition, NDFA}, StateID};
 
+/// Evaluate a descriptions return statement based on a parameter input
 pub fn eval_return(
     param_vals: &BitVec,
     param_lookup: &HashMap<&String, (usize, usize)>,
@@ -45,6 +46,7 @@ pub fn eval_return(
     }
 }
 
+/// Evaluates a comparison expression based on parameter inputs
 pub fn eval_comp_expr(
     param_vals: &BitVec,
     param_lookup: &HashMap<&String, (usize, usize)>,
@@ -82,11 +84,12 @@ pub fn eval_comp_expr(
     }
 }
 
+/// Evaluate a state expression based on a parmaeter state and a map of states
 pub fn eval_state<'a>(
-param_vals: &BitVec,
-param_lookup: &HashMap<&String, (usize, usize)>,
-states: &'a HashMap<String, StateID>,
-state_expr: &StateExpr,
+    param_vals: &BitVec,
+    param_lookup: &HashMap<&String, (usize, usize)>,
+    states: &'a HashMap<String, StateID>,
+    state_expr: &StateExpr,
 ) -> Vec<&'a StateID> {
     match state_expr {
         StateExpr::Any => {states.values().collect::<Vec<_>>()}

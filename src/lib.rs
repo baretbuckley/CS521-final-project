@@ -4,7 +4,8 @@ use crate::ast::*;
 use std::ffi::CStr;
 use crate::automata::generate::generate_ndfa;
 
-mod automata;
+
+pub mod automata;
 mod ast;
 mod bitvec;
 
