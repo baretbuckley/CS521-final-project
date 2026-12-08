@@ -16,7 +16,7 @@ pub(crate) struct Transition<I: Eq+Clone, O: Eq> {
     pub(crate) output: O
 }
 
-#[derive(PartialEq, Eq, Clone)]
+#[derive(PartialEq, Eq, Clone, Debug)]
 struct TransitionPair<I: Eq+Clone, O: Eq+Clone> {
     trans_a : Transition<I, O>,
     trans_b : Transition<I, O>,
@@ -101,93 +101,6 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
             })
     }
 
-    /**
-     * Tests the equality between this NDFA and an AutoFunction DFA
-     */
-    /*
-    pub fn test_eq(&self, other: AutoFunction) -> bool {
-        
-        for self_start_state in self.get_states() {
-            // Mapping of state ids between two automatas
-            let mut mapping: HashMap<StateID, Vec<StateID>> = HashMap::new();
-            let mut next_stack: Vec<StateID> = vec![self_start_state];
-            let mut visited_self: Vec<StateID> = vec![];
-            // DFS until differing transitions are found
-            while !next_stack.is_empty() {
-                let top = match(next_stack.pop()) {
-                    Some(s) => s,
-                    _ => panic!("somehow, the top of the next_stack was empty")
-                };
-                // if visited_self.contains(&top) {continue}
-                visited_self.push(top);
-                
-                let mut self_all_visited = true;
-                for next_transition in self.get_transitions(top) {
-                    for next_state in next_transition.2.into_iter() {
-                        if !visited_self.contains(&next_state) {
-                            self_all_visited = false;
-                        }
-                    }
-                }
-                for self_to in self.get_transitions(top) {
-                    let to_states: Vec<_> = self_to.2.into_iter().collect();
-                    let mut other_next = vec![other.start_state()];
-                    let mut visited_other: Vec<StateID> = vec![];
-                    while !other_next.is_empty() {
-                        let other_top = match(other_next.pop()) {
-                            Some(s) => s,
-                            _ => panic!("somehow, the top of the other_next stack was empty")
-                        };
-                        // if visited_other.contains(&current_other_next) {continue}
-                        visited_other.push(other_top);
-                        
-                        if mapping.contains_key(&other_top) {
-                            match mapping.get_mut(&other_top) {
-                                Some(v) => v.push(top),
-                                None => ()
-                            }
-                        } else {
-                            mapping.insert(other_top, vec![top]);
-                        }
-
-                        let mut other_all_visited = true;
-                        for next_transition in self.get_transitions(other_top) {
-                            for next_state in next_transition.2.into_iter() {
-                                if !visited_self.contains(&next_state) {
-                                    other_all_visited = false;
-                                }
-                            }
-                        }
-
-                        if self_all_visited && other_all_visited {
-                            println!("visited_self: {:?}\nvisited_other: {:?}\n", visited_self, visited_other, );
-                            return true
-                        } 
-                        
-                        for other_to in self.get_transitions(other_top) {
-                            // If top transitions are over the same symbol
-                            if self_to.0 == other_to.0 {
-                                for s in to_states.iter() {
-                                    if !visited_self.contains(s) {
-                                        next_stack.push(s.clone());
-                                    }
-                                }
-                                for s in other_to.2 {
-                                    if !visited_other.contains(&s) {
-                                        other_next.push(s);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        false
-        }
-    }
-    */
-    
     fn check_eq_from(&self, self_start: StateID, other_start: StateID, mut visited_pairs: Vec<(StateID, StateID)>) -> bool {
         let mut to_visit: Vec<TransitionPair<I, O>> = vec![];
         for next_self in self.get_transitions(self_start) {
@@ -214,23 +127,27 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
                 }
             }
         }
+        println!("{:?}", visited_pairs);
         if to_visit.is_empty() {return false}
 
         let mut exists_path = false;
         for pair in to_visit.iter() {
             if visited_pairs.contains(&pair.get_next_states()) {
                 continue
+            } else {
+                visited_pairs.push(pair.get_prev_states())
             }
             let next_visit_state = pair.get_next_states();
             if self.check_eq_from(next_visit_state.0, next_visit_state.1, visited_pairs.clone()) {
-                if !exists_path {
-                    exists_path = true;
-                }
+                return true
             }
         }
         exists_path
     }
 
+    /**
+     * Tests the equality between this NDFA and an AutoFunction DFA
+     */
     pub fn eq(&self, other: AutoFunction) -> bool {
         for self_start_state in self.get_states() {
             if self.check_eq_from(self_start_state, other.start_state(), vec![]) {
