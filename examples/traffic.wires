@@ -1,0 +1,27 @@
+
+declare traffic_light () -> wire[2] with (s: reg[2], count: reg[5]);
+
+// A traffic light that switches after 7 cycles
+implement traffic_light
+{
+	if (count > 6) {
+		count := 0;
+		if (s == 2) {
+			s := 0;
+		} else {
+			s := s + 1;
+		}
+	} else {
+		count := count + 1
+	}
+	return s;
+}
+
+// This spec confirms that red cannot skip to yellow,
+// green cannot skip to red, and yellow cannot skip to green
+describe traffic_light
+{
+	red    : 0 => red    | green;
+	green  : 1 => green  | yellow;
+	yellow : 2 => yellow | red;
+}
