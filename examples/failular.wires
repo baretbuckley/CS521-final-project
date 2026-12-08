@@ -5,11 +5,7 @@ declare flipper () -> wire with (on: reg[1]);
 
 implement flipper
 {
-    if (on == 0) {
-        on := 1;
-    } else {
-        on := 0;
-    }
+	on := (on > 0) ? 0 : 1;
     return on;
 }
 

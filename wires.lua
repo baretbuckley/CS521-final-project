@@ -200,12 +200,14 @@ function expr_parser(expr, scope)
 
     return true
   end
+  print(mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$'))
 
   return {
     -- Cmp "?" StateExpr ":" StateExpr
-    [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
+    [mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
       unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
 
+      print('meowmeowmeow')
       recurse_chunk(cmp_parser(unit.cmp, state), cmp)
       chunk(expr_parser(unit.lhs, state), lhs)
       chunk(expr_parser(unit.rhs, state), rhs)
@@ -300,6 +302,7 @@ implementation_parser = |unit, scope| -> {
   end,
   -- id ":=" Expr (sequential assignment)
   [mk(GR.ident, ':=', GR.glob, ';')] = |id, exp| -> do
+    print(exp)
     local assign_exp = {}
     recurse_chunk(expr_parser(assign_exp, unit.args), exp)
     scope.seq_assignments[id] = assign_exp
@@ -354,7 +357,7 @@ implementation_parser = |unit, scope| -> {
 local function state_expr_parser(unit, state)
   return {
     -- Cmp "?" StateExpr ":" StateExpr
-    [mk(GR.glob, '?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
+    [mk(GR.glob, '%?', GR.glob, ':', GR.blob, '$')] = |cmp, lhs, rhs| -> do
       unit.cmp, unit.lhs, unit.rhs = {}, {}, {}
 
       recurse_chunk(cmp_parser(unit.cmp, state), cmp)
