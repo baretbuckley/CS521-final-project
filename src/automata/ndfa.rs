@@ -127,7 +127,7 @@ impl<I: Eq + Hash + Clone, O: Eq + Copy> NDFA<I, O> {
                         }
 
                         if self_all_visited && other_all_visited {
-                            println!("visited_self: {:?}\n visited_other: {:?}\n", visited_self, visited_other, );
+                            println!("visited_self: {:?}\nvisited_other: {:?}\n", visited_self, visited_other, );
                             return true
                         } 
                         
