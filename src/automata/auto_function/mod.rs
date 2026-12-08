@@ -46,7 +46,7 @@ impl Automata<u64, u64> for AutoFunction {
     /// [^note]: The trait enables non-deterministic transitions, however this is not used
     /// all instances of `impl IntoIterator<Item=StateID>` will comprise of one state 
     fn get_transitions<'a>(&'a self, from: StateID)
-        -> impl Iterator<Item=(u64, u64, impl IntoIterator<Item=StateID>)> {
+        -> impl Iterator<Item=(u64, u64, impl Clone+IntoIterator<Item=StateID>)> {
         FuncParamIter::new_from(&self.func, from.0)
     }
 

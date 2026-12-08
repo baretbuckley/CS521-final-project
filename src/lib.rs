@@ -504,12 +504,12 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
     //    }
 
-       dbg!(func);
+       dbg!(generate_ndfa(&elem).eq(func));
    }
 
     println!("[rust] okay rust nerds, here is the ast element which has everything u need. knock yourself out c:");
 
-    dbg!(generate_ndfa(&elem));
+    // dbg!(generate_ndfa(&elem));
 
 	lua.return_none()
 }

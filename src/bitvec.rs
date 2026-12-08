@@ -6,7 +6,7 @@ use std::convert::{From, Into};
  */
 
 /// A vector of bools representing bits in a u64
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BitVec {
     contents: Vec<bool>
 }
