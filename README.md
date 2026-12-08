@@ -63,10 +63,12 @@ The verifier unit and parser are modular and theoretically interchangeable.
 
 # Work allocations:
 
-Baret: AST Interpreter, syntax rewrites, automata construction (auto_function/)
+Baret: AST Interpreter, symantic rewrites, automata construction (auto_function/)
 Xavier: Parser, initial simplification, and AST construction (wires.lua, lib.rs)
 Joe: NDFA (spec automata) construction and bitvec stuff (+ equivalence) (ndfa.rs, bitvec.rs)
 Brandon: Automata checking equivalence (ndfa.rs)
+
+By splitting work at the bounds of the AST and the Automata trait, we were able to cleanly split the code into 4 disjoint parts
 
 --------------------
 
@@ -74,3 +76,20 @@ Brandon: Automata checking equivalence (ndfa.rs)
 
 examples/traffic.wires models the state of a traffic light. The exmaple demonstrates an example of a large internal state set which conforms to the specification of a small explicitly specified state set using automata equivalence.
 
+--------------------
+
+# Reflection
+
+## Baret
+
+For converting the sequential logic function into a FSM we created an interpretor for the function wrapped as a state machine.
+Due to the expected use of the FSM being highly repetative, the descision was made to convert the program from a set of sequential statements into a set of expressions with the abilty to cache intermediary values. The goal was that when the program is re-run on a different input inverting the dependancies could then determine which cached values need to be re-evaluated, preventing the need to recompute the entire program. This would have been further helped that the function has multiple output (return value and next state) where only a subset need to be re-computed. 
+However due to time restrictions the optimization was not able to be completed as simply converting the statements took considerable time to capture all the edge cases that come from branching control flow.
+However the method still is a way of performing naive dead-code elimination as no local variable assignment which isn't used for any output, won't be called during evaluation. And in addition it lays the ground work for finishing the optimization as future work.
+
+Converting a set of programs statements into expressions posed a series of interesting problems that resulted from having to deal with branching and different statments effecting it in different ways. The was most apparent in implementing local variable assignmet, register assignment, and return values.
+- local variables posed significant issues due being able to be assigned within a conditional and accessed after, however ultamitly we used SSA to prevent the issue. Typically having a limitation of the interpretor cause a limtiation on the language wouldn't be ideal, but we were already on the fence from the beginning if we wanted to re-assigning locals, and so were ok with the trade-off.
+- Sequential logic had the restriction where in each control flow path it can only be assigned at most 1 time, as doing more causes ambiguous and undefined next states. The default when not all control flow paths assign to a register is that it will maintain it's current state.
+- Returns which short-circuit execution of statments had to be maintained as an active 'partial return' which holds a condition tree for determining which expressions under what branch conditions form the return expression. The final return statment then fills each empty node in the partial return tree creating the final return expresion.
+
+Lastly for the interpretor, it was decided as a group to place the assumption that no data bus could be larger than 64 bits. the means that while evaluating we could store values as u64s instead of arbitrary sized bitvecs simplifiying implementation, but the downside is it limited the programs generalizability to all use cases. This was deemed acceptable because our varification system is ideal for functions with a smaller state and parameter space which limits the cases where a large data bus is needed.
