@@ -71,7 +71,7 @@ extern "C-unwind" fn declare_unit(mut lua: LuaState) -> AmountReturned {
 	}
 	lua.set_metatable(-2);
 
-    println!("[rust] declared a new unit");
+    println!("[verifier] declared a new unit");
 
 	lua.return_any(1)
 }
@@ -486,7 +486,7 @@ extern "C-unwind" fn register_transition(mut lua: LuaState) -> AmountReturned {
 
 extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     let unit = check_unit_mut(&lua, 1);
-    println!("[rust] verifying unit {}", unit.decl.name.name);
+    println!("[verifier] verifying unit {}", unit.decl.name.name);
 
     let elem = Element::StatefulFunction(
         unit.decl.clone(),
@@ -495,23 +495,29 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
         unit.desc.clone()
     );
 
-    // dbg!(elem.clone());
-   if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
-       let func = automata::auto_function::AutoFunction::new_from_func(
-           decl, state, stmts
-       );
+    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
+        if state_decs.len() > 0 {
+            let func = automata::auto_function::AutoFunction::new_from_func(
+                decl, state, stmts
+            );
 
-       let ndfa = generate_ndfa(&elem);
-    //    for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
-    //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
-    //    }
-       dbg!(&func);
-       dbg!(&ndfa);
+            let ndfa = generate_ndfa(&elem);
 
-       dbg!(ndfa.eq(&func));
-   }
+            //    for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
+            //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
+            //    }
 
-    // println!("[rust] okay rust nerds, here is the ast element which has everything u need. knock yourself out c:");
+            dbg!(&func);
+            dbg!(&ndfa);
+
+            dbg!(ndfa.eq(&func));
+        }
+        else {
+            println!("[verifier] No description was provided to verify against c:");
+        }
+    }
+
+    // println!("[verifier] okay rust nerds, here is the ast element which has everything u need. knock yourself out c:");
 
     // dbg!(generate_ndfa(&elem));
 
