@@ -1,12 +1,12 @@
 
-declare traffic_light () -> wire[2] with (light: reg[2], count: reg[5]);
+declare traffic_light () -> wire[2] with (count: reg[5], light: reg[2]);
 
 // A traffic light that switches after 7 cycles
 implement traffic_light
 {
-	if (count > 6) {
+	if (count > 7) {
 		count := 0;
-		if (light == 2) {
+		if (light > 1) {
 			light := 0;
 		} else {
 			light := light + 1;

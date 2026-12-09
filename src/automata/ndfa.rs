@@ -3,6 +3,7 @@ use smallvec::SmallVec;
 // use group_by::group_by;
 use std::collections::{BTreeMap, hash_map};
 use std::fmt::Debug;
+use std::unreachable;
 use std::{collections::{HashMap, btree_map::Keys}, hash::Hash, path::Component::CurDir, thread::current};
 /**
  * The structure and methods for an NDFA
@@ -109,6 +110,7 @@ impl<I: Ord + Clone + Debug, O: Eq + Copy + Debug> NDFA<I, O> {
 
     fn check_eq_from<OTHER:Automata<I,O>>(&self, other: &OTHER, self_start: StateID, other_start: StateID, mut visited_pairs: Vec<(StateID, StateID)>, depth: usize) -> bool {
         let mut to_visit: Vec<TransitionPair<I, O>> = vec![];
+        let mut sections: Vec<usize> = Vec::new();
         for next_other in other.get_transitions(other_start) {
             // let next_self_opt = self.apply_transition(self_start, next_other.0.clone());
             // for  in other.get_transitions(other_start) 
@@ -148,6 +150,13 @@ impl<I: Ord + Clone + Debug, O: Eq + Copy + Debug> NDFA<I, O> {
                     }
                 }
 
+                let last = sections.last().unwrap_or(&0);
+                if to_visit.len() == *last {
+                    return false;
+                } else {
+                    sections.push(to_visit.len());
+                }
+
 
             }
             //  else {
@@ -159,14 +168,29 @@ impl<I: Ord + Clone + Debug, O: Eq + Copy + Debug> NDFA<I, O> {
         visited_pairs.push((self_start, other_start));
         for i in 0..=depth {print!(" ");}
         println!("Checking next: {:?}", to_visit);
-        for pair in to_visit.iter() {
-            if visited_pairs.contains(&pair.get_next_states()) {
-                continue
-            }
+        println!("Sections {:?}", sections);
+        let mut section_idx = 0;
+        let mut section_ok = false;
+        for (i, pair) in to_visit.iter().enumerate() {
+            if section_ok == true {continue;}
+
             let next_visit_state = pair.get_next_states();
-            println!("checking self: {:?}, other: {:?}", next_visit_state.0, next_visit_state.1);
-            if !self.check_eq_from(other, next_visit_state.0, next_visit_state.1, visited_pairs.clone(), depth+1) {
-                return false
+            if visited_pairs.contains(&next_visit_state) {
+                section_ok = true;
+            } else {
+                println!("checking self: {:?}, other: {:?}", next_visit_state.0, next_visit_state.1);
+
+                let eq_res =  self.check_eq_from(other, next_visit_state.0, next_visit_state.1, visited_pairs.clone(), depth+1);
+                section_ok |= eq_res;
+            }
+            
+            if i+1 == sections[section_idx] {
+                println!("Checking section {}, {}",i, sections[section_idx]);
+                if !section_ok {
+                    return false;
+                }
+                section_ok = false;
+                section_idx += 1;
             }
         }
         true
@@ -178,6 +202,7 @@ impl<I: Ord + Clone + Debug, O: Eq + Copy + Debug> NDFA<I, O> {
     pub fn eq<OTHER:Automata<I,O>>(&self, other: &OTHER) -> bool {
         for self_start_state in self.get_states() {
             println!("checking");
+            if self_start_state.0 != 0 {continue;}
             if self.check_eq_from(other, self_start_state, other.start_state(), vec![], 0) {
                 return true
             }

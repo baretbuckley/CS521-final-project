@@ -500,12 +500,15 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
        let func = automata::auto_function::AutoFunction::new_from_func(
            decl, state, stmts
        );
+
+       let ndfa = generate_ndfa(&elem);
     //    for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
     //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
     //    }
        dbg!(&func);
+       dbg!(&ndfa);
 
-       dbg!(generate_ndfa(&elem).eq(&func));
+       dbg!(ndfa.eq(&func));
    }
 
     // println!("[rust] okay rust nerds, here is the ast element which has everything u need. knock yourself out c:");
