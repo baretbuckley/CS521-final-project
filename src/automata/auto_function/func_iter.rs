@@ -61,6 +61,7 @@ impl<'a> Iterator for FuncParamIter<'a> {
     /// in case of multiple parameters or state variables, values are compressed 
     /// into bitvec < 64 bits
     fn next(&mut self) -> Option<Self::Item> {
+        println!("Evaluating next");
         if self.end {return None;}
         
         let val = evaluate(

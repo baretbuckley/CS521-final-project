@@ -15,7 +15,8 @@ fn grab_value(
             Value::new_from(0, 0, if state_space[*idx as usize] {1} else {0})
         },
         State::Bus(from,to,offset) => {
-            let mut val: u64 = state_space.slice(*offset as usize, (offset+(to-from)+1) as usize).as_u64();
+            let mut val: u64 = state_space.slice(*from as usize, (to+1) as usize).as_u64();
+            println!("Slice {:?} produced {:?}", state_space.slice(*from as usize, (to+1) as usize), val);
             Value::new_from(*offset, (to-from)+offset, val)
         }
     }
@@ -38,6 +39,7 @@ fn store_value(
             if (to - from + 1) < val.width() {
                 panic!("Value width is larger than bus width found {} be we demand {}", val.width(), (to-from+1));
             }
+            println!("Storing {:?}", val);
             for i in 0..(to-from+1) {
                 state_space[(from + i) as usize] = (val.val & (1 << i)) != 0;
             }
@@ -158,9 +160,12 @@ pub fn evaluate(fun: &Function, param_state: bv::BitSlice, cur_state: bv::BitSli
             &res,
             &state, next_state,
         );
+        println!("Evaluated res to {:?}", res);
     }
+    let res = evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
+    println!("Evaluated from state {:?} to {:?} without out {:?}", cur_state, next_state, res);
     
-    return evaluate_expr(fun, &fun.return_expr, param_state, cur_state, temp_space, temp_cached);
+    return res;
 }
 
 

@@ -495,7 +495,7 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
         unit.desc.clone()
     );
 
-    dbg!(elem.clone());
+    // dbg!(elem.clone());
    if let Element::StatefulFunction(decl, state, stmts, state_decs) = elem.clone() {
        let func = automata::auto_function::AutoFunction::new_from_func(
            decl, state, stmts
@@ -503,6 +503,7 @@ extern "C-unwind" fn verify_unit(mut lua: LuaState) -> AmountReturned {
     //    for (c, o, nexts) in func.get_transitions(automata::StateID(0)) {
     //        println!("On {}, we output {} and go to {}", c, o, nexts.into_iter().next().unwrap().0);
     //    }
+       dbg!(&func);
 
        dbg!(generate_ndfa(&elem).eq(&func));
    }

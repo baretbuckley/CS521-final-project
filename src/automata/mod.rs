@@ -32,6 +32,6 @@ pub trait Automata<Condition, O:Eq> {
     /// Or incase of a complex condition, it comprises of multiple inputs that
     ///  translate to different states
     fn apply_transition(self: &Self, from: StateID, by: Condition)
-        -> Option<SmallVec<[StateID;4]>>;
+        -> Option<(SmallVec<[StateID;4]>, O)>;
 }
 
