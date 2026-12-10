@@ -40,9 +40,10 @@ The compiler then checks the defined automata from the describe block to the aut
 
 First, you most likely need to build LuaJIT unless it is already installed:
 
-`cd luajit`
-
-`make -j10`
+```
+cd luajit
+make -j10
+```
 
 If you are on Windows, you can try the link below:
     https://gist.github.com/Egor-Skriptunoff/30c9a12665d77e33e35499ff2664fcd5
